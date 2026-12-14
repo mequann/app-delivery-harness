@@ -1,0 +1,26 @@
+{
+  "name": "trp2-week2-harness",
+  "version": "0.1.0",
+  "description": "TRP2 Week 2 verified delivery harness (Factory contract v1)",
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test --test-concurrency=1 test/*.test.js",
+    "sim": "node sim/run-contract.js",
+    "examiner": "node checks/examiner/server.js",
+    "mutation": "node checks/mutation/run-mutation.js",
+    "zip": "bash scripts/zip.sh",
+    "report": "node scripts/report.js",
+    "report:write": "node scripts/report.js --write",
+    "kill": "node scripts/kill.js"
+  },
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.6.7"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  }
+}

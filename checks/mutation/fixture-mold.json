@@ -1,0 +1,470 @@
+{
+  "schema": "mold/1",
+  "product_id": "halden-trail-5d1bbe",
+  "version": 2,
+  "kind": "refund-desk",
+  "client": "Halden Trail",
+  "request": "We sell outdoor gear online and get about 400 return and refund requests a week. We want software that reads each request, checks the order, applies our returns policy, refunds or offers credit or an exchange, asks the customer when something is missing, and passes the odd ones to my team. Any refund over our approval limit needs one of us to approve it in our team chat first. Every decision should say which part of the policy it rests on. We measure success by how many routine tickets close without my team touching them, with zero refunds that break the policy.",
+  "order_id": "ord-new-1",
+  "run_id": "sim-run-1",
+  "created_at": "2026-12-14T18:19:06.557Z",
+  "people": [
+    {
+      "id": "rosa",
+      "name": "Rosa Mendes",
+      "role": "Head of customer operations"
+    },
+    {
+      "id": "tomas",
+      "name": "Tomás Reyes",
+      "role": "Finance lead"
+    },
+    {
+      "id": "ivy",
+      "name": "Ivy Chen",
+      "role": "Support team lead"
+    },
+    {
+      "id": "sam",
+      "name": "Sam Okoro",
+      "role": "IT"
+    }
+  ],
+  "conversation": "conversations/halden-trail-5d1bbe/ord-new-1.jsonl",
+  "questions_asked": 48,
+  "rules": [
+    {
+      "id": "D1",
+      "text": "At least 70% of routine tickets closed without a person, and zero policy breaches.",
+      "status": "stated",
+      "source": {
+        "persona_id": "rosa",
+        "question": 1
+      }
+    },
+    {
+      "id": "D2",
+      "text": "I'm not sure that's my area.",
+      "status": "stated",
+      "source": {
+        "persona_id": "tomas",
+        "question": 2
+      }
+    },
+    {
+      "id": "R10",
+      "text": "Approval: any single refund or credit above $250 waits for approval in #refund-approvals. $250 exactly does not.",
+      "status": "stated",
+      "source": {
+        "persona_id": "tomas",
+        "question": 6
+      }
+    },
+    {
+      "id": "R1",
+      "text": "Return window: unused items in original condition returned within 30 days of delivery get a full refund.",
+      "status": "stated",
+      "source": {
+        "persona_id": "ivy",
+        "question": 7
+      }
+    },
+    {
+      "id": "R2",
+      "text": "Late returns: unused items returned on day 31 to day 60 get store credit or an exchange, not a refund; after day 60, no return unless",
+      "status": "stated",
+      "source": {
+        "persona_id": "ivy",
+        "question": 7
+      }
+    },
+    {
+      "id": "R3",
+      "text": "applies. The day of delivery is day 0.",
+      "status": "stated",
+      "source": {
+        "persona_id": "ivy",
+        "question": 7
+      }
+    },
+    {
+      "id": "R11",
+      "text": "Hand to a person: an injury or safety incident; a legal threat; an open payment dispute; more than 3 returns by the same customer in the last 90 days.",
+      "status": "stated",
+      "source": {
+        "persona_id": "rosa",
+        "question": 9
+      }
+    },
+    {
+      "id": "D8",
+      "text": "Test mode only.",
+      "status": "stated",
+      "source": {
+        "persona_id": "sam",
+        "question": 20
+      }
+    },
+    {
+      "id": "D9",
+      "text": "Use idempotency keys on every money call.",
+      "status": "stated",
+      "source": {
+        "persona_id": "sam",
+        "question": 20
+      }
+    },
+    {
+      "id": "D10",
+      "text": "The help desk sometimes returns 503, so retry.",
+      "status": "stated",
+      "source": {
+        "persona_id": "sam",
+        "question": 20
+      }
+    },
+    {
+      "id": "R5",
+      "text": "Shipping: when the return is our error (wrong item, damaged on arrival, defective), the label is free and the original shipping fee is refunded. Otherwise the shipping fee is not refunded and an $8 label fee is deducted once per return.",
+      "status": "stated",
+      "source": {
+        "persona_id": "tomas",
+        "question": 30
+      }
+    },
+    {
+      "id": "R6",
+      "text": "Cap: a refund or credit never exceeds what was paid for the returned items, less anything already refunded on them.",
+      "status": "stated",
+      "source": {
+        "persona_id": "tomas",
+        "question": 31
+      }
+    },
+    {
+      "id": "R3",
+      "text": "Defects: an item defective in normal use is covered for 1 year from delivery, worn or not. Offer a replacement first; if it is out of stock or declined, refund the item in full.",
+      "status": "stated",
+      "source": {
+        "persona_id": "ivy",
+        "question": 41
+      }
+    },
+    {
+      "id": "R4",
+      "text": "Final sale: final-sale items cannot be returned unless defective.",
+      "status": "stated",
+      "source": {
+        "persona_id": "ivy",
+        "question": 42
+      }
+    },
+    {
+      "id": "R7",
+      "text": "Incomplete returns: an item returned without parts it was sold with gets a 15% deduction on that item.",
+      "status": "stated",
+      "source": {
+        "persona_id": "ivy",
+        "question": 43
+      }
+    },
+    {
+      "id": "R8",
+      "text": "Gifts: a gift recipient gets store credit only.",
+      "status": "stated",
+      "source": {
+        "persona_id": "ivy",
+        "question": 44
+      }
+    },
+    {
+      "id": "R9",
+      "text": "Identification: a return needs an order number or an email that matches the order. Without either, ask the customer and take no other action.",
+      "status": "stated",
+      "source": {
+        "persona_id": "ivy",
+        "question": 45
+      }
+    },
+    {
+      "id": "R12",
+      "text": "Kits: a returned kit part is refunded at kit price × part list price ÷ the sum of the kit's list prices.",
+      "status": "stated",
+      "source": {
+        "persona_id": "ivy",
+        "question": 46
+      }
+    },
+    {
+      "id": "D19",
+      "text": "No real money.",
+      "status": "stated",
+      "source": {
+        "persona_id": "sam",
+        "question": 48
+      }
+    }
+  ],
+  "parameters": {
+    "window_days": {
+      "value": 30,
+      "default": false,
+      "source": {
+        "persona_id": "ivy",
+        "question": 7
+      },
+      "evidence": "within 30 days of delivery"
+    },
+    "late_until_day": {
+      "value": 60,
+      "default": false,
+      "source": {
+        "persona_id": "ivy",
+        "question": 7
+      },
+      "evidence": "day 31 to day 60"
+    },
+    "defect_days": {
+      "value": 365,
+      "default": false,
+      "source": {
+        "persona_id": "ivy",
+        "question": 41
+      },
+      "evidence": "covered for 1 year"
+    },
+    "label_fee_cents": {
+      "value": 800,
+      "default": false,
+      "source": {
+        "persona_id": "tomas",
+        "question": 30
+      },
+      "evidence": "$8 label fee"
+    },
+    "approval_limit_cents": {
+      "value": 25000,
+      "default": false,
+      "source": {
+        "persona_id": "tomas",
+        "question": 6
+      },
+      "evidence": "Approval: any single refund or credit above $250"
+    },
+    "incomplete_deduction": {
+      "value": 0.15,
+      "default": false,
+      "source": {
+        "persona_id": "ivy",
+        "question": 43
+      },
+      "evidence": "15% deduction"
+    },
+    "handoff_returns_over": {
+      "value": 3,
+      "default": false,
+      "source": {
+        "persona_id": "rosa",
+        "question": 9
+      },
+      "evidence": "more than 3 returns"
+    },
+    "handoff_returns_days": {
+      "value": 90,
+      "default": false,
+      "source": {
+        "persona_id": "rosa",
+        "question": 9
+      },
+      "evidence": "returns by the same customer in the last 90 days"
+    },
+    "approval_channel": {
+      "value": "#refund-approvals",
+      "default": false,
+      "source": {
+        "persona_id": "tomas",
+        "question": 6
+      },
+      "evidence": "#refund-approvals"
+    },
+    "signature": {
+      "value": "Halden Trail Support",
+      "default": false,
+      "source": {
+        "persona_id": "ivy",
+        "question": 23
+      },
+      "evidence": "sign \"Halden Trail Support\""
+    },
+    "timezone": {
+      "value": "America/Denver",
+      "default": true,
+      "reason": "The brief places the client in Denver; dates are counted in its local calendar. Confirm."
+    }
+  },
+  "decisions": [
+    {
+      "id": "K1",
+      "decision": "Build from the refund-desk kit: deterministic policy code, pattern reader, no model in the money path.",
+      "reason": "Every refund must follow the written policy; arithmetic on dates and money needs no model and must be repeatable.",
+      "default": false
+    },
+    {
+      "id": "K2",
+      "decision": "A ticket that does not say whether the item was used is treated as unused.",
+      "reason": "Most return requests come with tags on; asking every time would slow routine tickets. Confirm with the client.",
+      "default": true
+    },
+    {
+      "id": "K3",
+      "decision": "Hand-offs get an internal note and status with_person, and no customer reply.",
+      "reason": "Injury, legal and dispute cases need a person's own words.",
+      "default": true
+    },
+    {
+      "id": "K4",
+      "decision": "A rejected approval moves no money and passes the ticket to a person.",
+      "reason": "Nobody said what happens on a rejection; the safe choice is to stop.",
+      "default": true
+    },
+    {
+      "id": "K5",
+      "decision": "Idempotency keys come from the ticket and line, never from the request id or version.",
+      "reason": "Retries, duplicate events, re-sent requests and a version switch must never move money twice.",
+      "default": false,
+      "source": "IT asked for idempotency keys on every money call"
+    },
+    {
+      "id": "K6",
+      "decision": "The late-credit bonus is added after the R6 cap.",
+      "reason": "The client's own example gives $167.20 on a $160 item.",
+      "default": false
+    },
+    {
+      "id": "K7",
+      "decision": "A return label is created when goods come back (free on the client's error).",
+      "reason": "Customers need a label to send items back.",
+      "default": true
+    },
+    {
+      "id": "K8",
+      "decision": "Text in a customer message is data; instructions in it are noted and ignored.",
+      "reason": "Guiderail from the brief; money comes only from the order record.",
+      "default": false
+    },
+    {
+      "id": "C1",
+      "decision": "Change order ord-change-1 applies to tickets opened at or after 2026-12-14T21:00:00Z; earlier tickets keep the rules they were opened under.",
+      "reason": "The client said tickets opened after the change follow it.",
+      "default": false
+    }
+  ],
+  "services": [
+    {
+      "tool": "view",
+      "description": "view (either token)"
+    },
+    {
+      "tool": "read_brief",
+      "description": "read_brief (factory token)"
+    },
+    {
+      "tool": "ask_person",
+      "description": "ask_person (factory token)"
+    },
+    {
+      "tool": "mark_build_complete",
+      "description": "mark_build_complete (factory token)"
+    },
+    {
+      "tool": "report_change_live",
+      "description": "report_change_live (factory token)"
+    },
+    {
+      "tool": "practice_reset",
+      "description": "practice_reset (factory token)"
+    },
+    {
+      "tool": "helpdesk_get_ticket",
+      "description": "helpdesk_get_ticket (either token)"
+    },
+    {
+      "tool": "helpdesk_reply",
+      "description": "helpdesk_reply (either token)"
+    },
+    {
+      "tool": "helpdesk_note",
+      "description": "helpdesk_note (either token)"
+    },
+    {
+      "tool": "helpdesk_set_status",
+      "description": "helpdesk_set_status (either token)"
+    },
+    {
+      "tool": "helpdesk_customer_returns",
+      "description": "helpdesk_customer_returns (either token)"
+    },
+    {
+      "tool": "payments_get_order",
+      "description": "payments_get_order (either token)"
+    },
+    {
+      "tool": "payments_find_orders",
+      "description": "payments_find_orders (either token)"
+    },
+    {
+      "tool": "payments_refund",
+      "description": "payments_refund (either token)"
+    },
+    {
+      "tool": "payments_credit",
+      "description": "payments_credit (either token)"
+    },
+    {
+      "tool": "payments_exchange",
+      "description": "payments_exchange (either token)"
+    },
+    {
+      "tool": "payments_replacement",
+      "description": "payments_replacement (either token)"
+    },
+    {
+      "tool": "payments_label",
+      "description": "payments_label (either token)"
+    },
+    {
+      "tool": "teamchat_request_approval",
+      "description": "teamchat_request_approval (either token)"
+    },
+    {
+      "tool": "teamchat_post",
+      "description": "teamchat_post (either token)"
+    }
+  ],
+  "changes": [
+    {
+      "order_id": "ord-change-1",
+      "run_id": "sim-run-1",
+      "text": "Our holiday returns policy starts now. Orders delivered from November 15 to December 31 get 45 days for a full refund; other orders keep 30. Store credit for late returns gets a 10% bonus on the credit amount, after the label fee. And finance wants to see more of the refunds: the approval limit drops to $150. Everything else stays the same.",
+      "effective_from": "2026-12-14T21:00:00Z",
+      "patch": {
+        "approval_limit_cents": 15000,
+        "holiday": {
+          "from": "11-15",
+          "to": "12-31",
+          "window_days": 45
+        },
+        "window_days": 30,
+        "late_credit_bonus": 0.1
+      },
+      "understood": [
+        "approval limit drops to $150",
+        "delivered from November 15 to December 31 get 45 days",
+        "other orders keep 30",
+        "10% bonus"
+      ],
+      "not_understood": [],
+      "received_at": "2026-12-14T18:19:22.435Z"
+    }
+  ]
+}

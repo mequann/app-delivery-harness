@@ -1,0 +1,67 @@
+{
+  "name": "trp2-week2-harness",
+  "version": "0.1.0",
+  "repo_url": "",
+  "friday_opens_at": "2026-12-18T06:00:00Z",
+  "harnesses": [
+    {
+      "id": "kit-render",
+      "kind": "deterministic",
+      "does": "renders a pre-written kit (refund-desk) from the mold's parameters"
+    },
+    {
+      "id": "builtin-codegen",
+      "kind": "model",
+      "does": "asks a model through the metered gateway to write the product app from the mold, iterating on gate failures"
+    },
+    {
+      "id": "agent-runtime",
+      "kind": "model",
+      "does": "fallback product: a guarded model loop that answers each delivery from the mold"
+    },
+    {
+      "id": "examiner",
+      "kind": "deterministic+model",
+      "does": "separate process holding the checks; returns verdicts only"
+    }
+  ],
+  "models": [
+    {
+      "id": "deterministic",
+      "provider": "none"
+    },
+    {
+      "id": "claude-sonnet-5-5",
+      "provider": "anthropic",
+      "role": "builder"
+    },
+    {
+      "id": "claude-haiku-5-5",
+      "provider": "anthropic",
+      "role": "discovery, reader, agent-runtime"
+    },
+    {
+      "id": "gpt-5-mini",
+      "provider": "openai",
+      "role": "examiner (different model family from the builder)"
+    }
+  ],
+  "prices_usd_per_mtok": {
+    "claude-sonnet-5-5": {
+      "in": 3,
+      "out": 15
+    },
+    "claude-haiku-5-5": {
+      "in": 1,
+      "out": 5
+    },
+    "gpt-5-mini": {
+      "in": 0.25,
+      "out": 2
+    },
+    "default": {
+      "in": 3,
+      "out": 15
+    }
+  }
+}

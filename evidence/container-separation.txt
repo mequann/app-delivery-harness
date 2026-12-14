@@ -1,0 +1,9 @@
+# harness user tries to list the checks:
+ls: cannot open directory '/opt/harness/checks': Permission denied
+# processes:
+harness  node /opt/harness/src/server.js
+examiner node /opt/harness/checks/examiner/server.js
+image id sha256:f91dc53cc6e9295cfa38069f0265e93a6311dbbdb8dd5a1605339144ae08accf os/arch linux/amd64
+# releases pushed? (no SIMHOURS_GIT_REMOTE in this test)
+{"product_id":"halden-trail-5d8067","version":"v1","repo_url":"file:///work/products/halden-trail-5d8067/repo","commit_sha":"05073e64bf8aa7a8c23b6ee814656cf9cb64fb94","notes":"kit-render; gate 39/39 checks passed (money checks x3); mold v1; not pushed: no git remote configured","order_id":"ord-new-d
+{"product_id":"halden-trail-5d8067","version":"v2","repo_url":"file:///work/products/halden-trail-5d8067/repo","commit_sha":"1298f1ccc63e77bac6112a0d1382561f11a94da6","notes":"kit-render; gate 39/39 checks passed (money checks x3); mold v2; not pushed: no git remote configured","order_id":"ord-chang

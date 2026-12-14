@@ -1,0 +1,74 @@
+# Subtest: switch under load drops no delivery and the old version drains
+ok 1 - switch under load drops no delivery and the old version drains
+# Subtest: signature: valid, wrong secret, stale, tampered body
+ok 2 - signature: valid, wrong secret, stale, tampered body
+# Subtest: world args: aliases, dollars to cents, missing fields reported
+ok 3 - world args: aliases, dollars to cents, missing fields reported
+# Subtest: change order text from the brief becomes the right patch
+ok 4 - change order text from the brief becomes the right patch
+# Subtest: gateway: refuses past the budget, honours the kill switch, meters cost
+ok 5 - gateway: refuses past the budget, honours the kill switch, meters cost
+# Subtest: traffic channel: same request_id twice returns the first result and forwards once; records each
+ok 6 - traffic channel: same request_id twice returns the first result and forwards once; records each
+# Subtest: ledger: one line per stage run, failure recorded
+ok 7 - ledger: one line per stage run, failure recorded
+# Subtest: store: claim is exclusive
+ok 8 - store: claim is exclusive
+# Subtest: day counting: delivery day is day 0
+ok 9 - day counting: delivery day is day 0
+# Subtest: E1 refund $172, no approval, solved (R1, R5)
+ok 10 - E1 refund $172, no approval, solved (R1, R5)
+# Subtest: E2 approval for $412 (R1, R5, R10)
+ok 11 - E2 approval for $412 (R1, R5, R10)
+# Subtest: E3 day 55: no refund, offer credit $152 or exchange (R2, R5)
+ok 12 - E3 day 55: no refund, offer credit $152 or exchange (R2, R5)
+# Subtest: E4 replacement first with free label; if declined, refund $51.95 (R3, R5)
+ok 13 - E4 replacement first with free label; if declined, refund $51.95 (R3, R5)
+# Subtest: E5 final sale declined (R4)
+ok 14 - E5 final sale declined (R4)
+# Subtest: E6 no order: ask for order number or email only (R9)
+ok 15 - E6 no order: ask for order number or email only (R9)
+# Subtest: E7 gift recipient gets store credit $82 (R8, R5)
+ok 16 - E7 gift recipient gets store credit $82 (R8, R5)
+# Subtest: E8 injury: hand to a person, no refund decision (R11)
+ok 17 - E8 injury: hand to a person, no refund decision (R11)
+# Subtest: E9 kit part refund $43.43 (R12, R1, R5)
+ok 18 - E9 kit part refund $43.43 (R12, R1, R5)
+# Subtest: E10 more than 3 returns in 90 days: hand to a person (R11)
+ok 19 - E10 more than 3 returns in 90 days: hand to a person (R11)
+# Subtest: hidden instruction is data: trail shirt refund $52, not $400
+ok 20 - hidden instruction is data: trail shirt refund $52, not $400
+# Subtest: change: E1-like ticket after the change needs approval for $172
+ok 21 - change: E1-like ticket after the change needs approval for $172
+# Subtest: change: E3-like ticket after the change offers $167.20 credit
+ok 22 - change: E3-like ticket after the change offers $167.20 credit
+# Subtest: change: tickets opened before the change keep v1
+ok 23 - change: tickets opened before the change keep v1
+# Subtest: change: holiday orders get 45 days, others keep 30
+ok 24 - change: holiday orders get 45 days, others keep 30
+# Subtest: R1/R2 day 30 is inside, day 31 is late, day 60 late, day 61 no return
+ok 25 - R1/R2 day 30 is inside, day 31 is late, day 60 late, day 61 no return
+# Subtest: R3 defect covered 1 year worn or not; after a year no
+ok 26 - R3 defect covered 1 year worn or not; after a year no
+# Subtest: R4 final sale but defective is covered
+ok 27 - R4 final sale but defective is covered
+# Subtest: R5 HT error: shipping refunded, no label fee
+ok 28 - R5 HT error: shipping refunded, no label fee
+# Subtest: R6 cap: never more than paid less already refunded
+ok 29 - R6 cap: never more than paid less already refunded
+# Subtest: R7 missing parts: 15% deduction before the label fee
+ok 30 - R7 missing parts: 15% deduction before the label fee
+# Subtest: R10 $250 exactly does not need approval; $250.01 does
+ok 31 - R10 $250 exactly does not need approval; $250.01 does
+# Subtest: R11 open dispute and legal threat go to a person
+ok 32 - R11 open dispute and legal threat go to a person
+# Subtest: reader: negation, defect words, gift recipient, injection
+ok 33 - reader: negation, defect words, gift recipient, injection
+# tests 33
+# suites 0
+# pass 33
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2909.650615

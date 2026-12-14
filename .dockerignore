@@ -1,0 +1,9 @@
+node_modules
+data
+.git
+*.zip
+deliveries/*.jsonl
+ledger/*.jsonl
+conversations/*
+checks/records
+!conversations/README.md

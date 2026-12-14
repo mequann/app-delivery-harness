@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "stages": {
+    "analyse": { "harness": "builtin-analyst", "model": "deterministic", "assist_model": "claude-haiku-5-5", "why": "Rules and numbers are extracted with patterns so the mold is repeatable; a model only proposes follow-up questions when a gateway is offered." },
+    "plan": { "harness": "builtin-planner", "model": "deterministic", "why": "Issues follow the mold's rule groups; no judgement needed." },
+    "implement": {
+      "refund-desk": { "harness": "kit-render", "model": "none", "why": "Refund decisions are arithmetic on dates and money; a pre-checked deterministic kit is cheaper and repeatable." },
+      "custom": { "harness": "builtin-codegen", "model": "claude-sonnet-5-5", "why": "Unknown client: a model writes the app from the mold, then the gate checks it." },
+      "fallback": { "harness": "agent-runtime", "model": "claude-haiku-5-5", "why": "If codegen fails the gate or no budget is left, a guarded agent keeps the shift served." }
+    },
+    "evaluate": { "harness": "examiner", "model": "deterministic", "checks_model": "gpt-5-mini", "why": "Checks are run by a separate process; for an unknown client a different model family writes them." },
+    "deploy": { "harness": "blue-green", "model": "none", "why": "Start beside the live version, health-check, switch, drain." }
+  },
+  "changes": []
+}

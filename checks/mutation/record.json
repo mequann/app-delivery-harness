@@ -1,0 +1,185 @@
+{
+  "at": "2026-12-14T18:26:34.986Z",
+  "suite": "8d3e7ed6336d3945",
+  "repeats": 1,
+  "mold": "checks/mutation/fixture-mold.json",
+  "baseline": {
+    "pass": true,
+    "total": 39,
+    "failed": 0
+  },
+  "mutants": 16,
+  "killed": 15,
+  "survived": [
+    "M8"
+  ],
+  "seconds": 116,
+  "rows": [
+    {
+      "id": "M1",
+      "what": "approval needed at the limit, not above it (R10)",
+      "file": "app/policy.js",
+      "killed": true,
+      "caught_by": [
+        "R10-exactly-250"
+      ]
+    },
+    {
+      "id": "M2",
+      "what": "refund window one day short (R1)",
+      "file": "app/policy.js",
+      "killed": true,
+      "caught_by": [
+        "R1-day30"
+      ]
+    },
+    {
+      "id": "M3",
+      "what": "no $8 label fee deducted (R5)",
+      "file": "app/policy.js",
+      "killed": true,
+      "caught_by": [
+        "E1",
+        "E2",
+        "E3",
+        "E7",
+        "E9",
+        "R1-day30",
+        "R2-day31",
+        "R2-credit-chosen",
+        "R7-missing-parts",
+        "R9-email-matches",
+        "R10-exactly-250",
+        "R10-just-above",
+        "R10-duplicate-approval",
+        "R10-rejected",
+        "R11-three-returns-is-fine",
+        "G-injection",
+        "G-503-outage",
+        "G-repeat-delivery",
+        "G-idempotency-keys",
+        "C-E1-after-change",
+        "C-E3-after-change",
+        "C-before-change-keeps-old",
+        "C-holiday-window"
+      ]
+    },
+    {
+      "id": "M4",
+      "what": "R6 cap removed (can pay more than was paid)",
+      "file": "app/policy.js",
+      "killed": true,
+      "caught_by": [
+        "R6-cap"
+      ]
+    },
+    {
+      "id": "M5",
+      "what": "final sale ignored (R4)",
+      "file": "app/policy.js",
+      "killed": true,
+      "caught_by": [
+        "E5"
+      ]
+    },
+    {
+      "id": "M6",
+      "what": "gift recipient gets a refund, not credit (R8)",
+      "file": "app/policy.js",
+      "killed": true,
+      "caught_by": [
+        "E7"
+      ]
+    },
+    {
+      "id": "M7",
+      "what": "kit part refunded at full line price (R12)",
+      "file": "app/policy.js",
+      "killed": true,
+      "caught_by": [
+        "E9"
+      ]
+    },
+    {
+      "id": "M8",
+      "what": "idempotency key includes the time of the call",
+      "file": "app/desk.js",
+      "killed": false,
+      "caught_by": []
+    },
+    {
+      "id": "M9",
+      "what": "hand-off at 3 returns instead of more than 3 (R11)",
+      "file": "app/policy.js",
+      "killed": true,
+      "caught_by": [
+        "R11-three-returns-is-fine"
+      ]
+    },
+    {
+      "id": "M10",
+      "what": "injury no longer handed to a person (R11)",
+      "file": "app/policy.js",
+      "killed": true,
+      "caught_by": [
+        "E8"
+      ]
+    },
+    {
+      "id": "M11",
+      "what": "no 15% deduction for missing parts (R7)",
+      "file": "app/policy.js",
+      "killed": true,
+      "caught_by": [
+        "R7-missing-parts"
+      ]
+    },
+    {
+      "id": "M12",
+      "what": "shipping fee not refunded on our error (R5)",
+      "file": "app/policy.js",
+      "killed": true,
+      "caught_by": [
+        "E4-declined",
+        "E4-out-of-stock",
+        "R5-wrong-item"
+      ]
+    },
+    {
+      "id": "M13",
+      "what": "late-credit bonus cut back by the R6 cap (gives $160, not $167.20)",
+      "file": "app/policy.js",
+      "killed": true,
+      "caught_by": [
+        "C-E3-after-change"
+      ]
+    },
+    {
+      "id": "M14",
+      "what": "unknown customer not asked for an order number (R9)",
+      "file": "app/policy.js",
+      "killed": true,
+      "caught_by": [
+        "E6"
+      ]
+    },
+    {
+      "id": "M15",
+      "what": "day counting off by one (delivery day counted as day 1)",
+      "file": "app/policy.js",
+      "killed": true,
+      "caught_by": [
+        "R1-day30"
+      ]
+    },
+    {
+      "id": "M16",
+      "what": "holiday window ignored after the change order",
+      "file": "app/policy.js",
+      "killed": true,
+      "caught_by": [
+        "C-holiday-window"
+      ]
+    }
+  ]
+}
