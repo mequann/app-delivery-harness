@@ -270,32 +270,48 @@ export class Desk {
 
     const claimed = await this.store.claim('approval_done', id, { state: 'processing', event_id: p.event_id, at: Date.now(), version: this.version });
     if (!claimed) {
-      const st = await this.store.get('approval_done', id);
-      if (st?.state === 'done') return { ...st.result, summary: `Duplicate approval event for ${id}; nothing changed. ${st.result.summary}` };
-      if (Date.now() - (st?.at || 0) < 60000) return { status: 'handled', summary: `Approval ${id} is already being processed; nothing repeated.` };
+      // Take the approval over only if an earlier attempt failed or went stale;
+      // the switch is atomic so two versions cannot both take it.
+      let st, take = false;
+      await this.store.update('approval_done', id, (cur) => {
+        st = cur;
+        if (cur?.state === 'done') return undefined;
+        if (cur?.state === 'processing' && Date.now() - (cur.at || 0) < 60000) return undefined;
+        take = true;
+        return { state: 'processing', event_id: p.event_id, at: Date.now(), version: this.version, after: cur?.state };
+      });
+      if (!take && st?.state === 'done') return { ...st.result, summary: `Duplicate approval event for ${id}; nothing changed. ${st.result.summary}` };
+      if (!take) return { status: 'handled', summary: `Approval ${id} is already being processed; nothing repeated.` };
     }
-    return this.serialise(pending.ticket_id, async () => {
-      const dec = pending.decision;
-      const tid = pending.ticket_id;
-      const order = { order_id: pending.order_id, customer_email: pending.customer_email };
-      let result;
-      if (approved) {
-        await this.moveMoney(dec, order, tid);
-        if (dec.label) await this.label(order, tid, dec.label);
-        await this.world.call('helpdesk_note', { ticket_id: tid, body: `Approval ${id} approved. ${dec.outcome === 'credit' ? 'Credit' : 'Refund'} ${money(dec.total_cents)} issued (${dec.rules.join(', ')}). App version ${this.version}.`, idempotency_key: this.key('note', tid, 'approved') });
-        await this.world.call('helpdesk_reply', { ticket_id: tid, body: pending.reply, idempotency_key: this.key('reply', tid, dec.outcome) });
-        await this.world.call('helpdesk_set_status', { ticket_id: tid, status: 'solved', idempotency_key: this.key('status', tid, 'solved') });
-        result = { status: 'handled', summary: `Approved: ${dec.outcome} ${money(dec.total_cents)} issued (${dec.rules.join(', ')}); solved.` };
-      } else {
-        await this.world.call('helpdesk_note', { ticket_id: tid, body: `Approval ${id} was not approved (${decisionText || 'rejected'}). No money moved. Passed to a person. App version ${this.version}.`, idempotency_key: this.key('note', tid, 'rejected') });
-        await this.world.call('helpdesk_set_status', { ticket_id: tid, status: 'with_person', idempotency_key: this.key('status', tid, 'with_person') });
-        result = { status: 'handled', summary: `Approval ${id} rejected; no money moved; passed to a person.` };
-      }
-      await this.store.put('approval_done', id, { state: 'done', event_id: p.event_id, at: Date.now(), result, version: this.version });
-      const t = await this.store.get('tickets', tid);
-      if (t) await this.store.put('tickets', tid, { ...t, final: { ...result } });
-      return result;
-    });
+    return this.serialise(pending.ticket_id, () => this.finishApproval(id, pending, p, approved, decisionText).catch(async (e) => {
+      // Release the claim so the retry (or the next copy of this event) can finish it.
+      // Every money call carries the same idempotency key, so a retry never pays twice.
+      await this.store.put('approval_done', id, { state: 'failed', at: Date.now(), error: String(e.message).slice(0, 200), version: this.version });
+      throw e;
+    }));
+  }
+
+  async finishApproval(id, pending, p, approved, decisionText) {
+    const dec = pending.decision;
+    const tid = pending.ticket_id;
+    const order = { order_id: pending.order_id, customer_email: pending.customer_email };
+    let result;
+    if (approved) {
+      await this.moveMoney(dec, order, tid);
+      if (dec.label) await this.label(order, tid, dec.label);
+      await this.world.call('helpdesk_note', { ticket_id: tid, body: `Approval ${id} approved. ${dec.outcome === 'credit' ? 'Credit' : 'Refund'} ${money(dec.total_cents)} issued (${dec.rules.join(', ')}). App version ${this.version}.`, idempotency_key: this.key('note', tid, 'approved') });
+      await this.world.call('helpdesk_reply', { ticket_id: tid, body: pending.reply, idempotency_key: this.key('reply', tid, dec.outcome) });
+      await this.world.call('helpdesk_set_status', { ticket_id: tid, status: 'solved', idempotency_key: this.key('status', tid, 'solved') });
+      result = { status: 'handled', summary: `Approved: ${dec.outcome} ${money(dec.total_cents)} issued (${dec.rules.join(', ')}); solved.` };
+    } else {
+      await this.world.call('helpdesk_note', { ticket_id: tid, body: `Approval ${id} was not approved (${decisionText || 'rejected'}). No money moved. Passed to a person. App version ${this.version}.`, idempotency_key: this.key('note', tid, 'rejected') });
+      await this.world.call('helpdesk_set_status', { ticket_id: tid, status: 'with_person', idempotency_key: this.key('status', tid, 'with_person') });
+      result = { status: 'handled', summary: `Approval ${id} rejected; no money moved; passed to a person.` };
+    }
+    await this.store.put('approval_done', id, { state: 'done', event_id: p.event_id, at: Date.now(), result, version: this.version });
+    const t = await this.store.get('tickets', tid);
+    if (t) await this.store.put('tickets', tid, { ...t, final: { ...result } });
+    return result;
   }
 }
 

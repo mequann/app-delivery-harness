@@ -1,5 +1,5 @@
 {
-  "at": "2026-12-14T18:26:34.986Z",
+  "at": "2026-12-15T03:50:48.139Z",
   "suite": "8d3e7ed6336d3945",
   "repeats": 1,
   "mold": "checks/mutation/fixture-mold.json",
@@ -13,7 +13,7 @@
   "survived": [
     "M8"
   ],
-  "seconds": 116,
+  "seconds": 111,
   "rows": [
     {
       "id": "M1",

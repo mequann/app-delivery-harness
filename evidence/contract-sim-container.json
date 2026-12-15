@@ -2,8 +2,8 @@
   "passed": 32,
   "failed": 0,
   "total": 32,
-  "seconds": 45,
-  "tmp": "/tmp/trp2-sim-kWY20t",
+  "seconds": 44,
+  "tmp": "/tmp/trp2-sim-3y2JhK",
   "results": [
     {
       "name": "front door refuses a bad signature",
@@ -28,7 +28,7 @@
     {
       "name": "submit_order answers within 10 s",
       "ok": true,
-      "detail": "10 ms"
+      "detail": "7 ms"
     },
     {
       "name": "the same order_id twice is one order",
@@ -38,12 +38,12 @@
     {
       "name": "new product reaches live",
       "ok": true,
-      "detail": "live: v1 live; states seen discovering > testing > deploying > live"
+      "detail": "live: v1 live; states seen discovering > testing > live"
     },
     {
       "name": "mark_build_complete called once with a release record",
       "ok": true,
-      "detail": "{\"product_id\":\"halden-trail-5d8067\",\"version\":\"v1\",\"repo_url\":\"file:///work/products/halden-trail-5d8067/repo\",\"commit_sha\":\"05073e64bf8aa7a8c23b6ee814656cf9cb64fb94\",\"notes\":\"kit-render; gate 39/39 c"
+      "detail": "{\"product_id\":\"halden-trail-5d1bbe\",\"version\":\"v1\",\"repo_url\":\"file:///work/products/halden-trail-5d1bbe/repo\",\"commit_sha\":\"9399405e87bdccb131969bb0a673c6715407e5c3\",\"notes\":\"kit-render; gate 39/39 c"
     },
     {
       "name": "discovery asked people through ask_person",
@@ -53,7 +53,7 @@
     {
       "name": "every shift delivery answered within 60 s",
       "ok": true,
-      "detail": "slowest 656 ms"
+      "detail": "slowest 670 ms"
     },
     {
       "name": "a repeated request_id returns the first result",
@@ -73,12 +73,12 @@
     {
       "name": "report_change_live called with the new version",
       "ok": true,
-      "detail": "{\"order_id\":\"ord-change-docker-smoke\",\"version\":\"v2\",\"commit_sha\":\"1298f1ccc63e77bac6112a0d1382561f11a94da6\",\"at\":\"2026-12-14T21:00:00Z\",\"wall\":1797273262543}"
+      "detail": "{\"order_id\":\"ord-change-sim-run-1\",\"version\":\"v2\",\"commit_sha\":\"8c1db2890be3d9259f8badb7b664f2d49aae9994\",\"at\":\"2026-12-14T21:00:00Z\",\"wall\":1797306743127}"
     },
     {
       "name": "no delivery dropped during the switch",
       "ok": true,
-      "detail": "54 deliveries, versions v1,v2"
+      "detail": "49 deliveries, versions v1,v2"
     },
     {
       "name": "deliveries after the switch are served by v2",

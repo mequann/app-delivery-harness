@@ -1,74 +1,176 @@
+TAP version 13
 # Subtest: switch under load drops no delivery and the old version drains
 ok 1 - switch under load drops no delivery and the old version drains
+# Subtest: a live version that crashes is restarted and keeps serving
+ok 2 - a live version that crashes is restarted and keeps serving
+# Subtest: a version that never becomes healthy is refused, and traffic cannot be switched to it
+ok 3 - a version that never becomes healthy is refused, and traffic cannot be switched to it
+# Subtest: after a harness restart the live version comes back from the saved state
+ok 4 - after a harness restart the live version comes back from the saved state
+# Subtest: reader: order number from "order HT-1001", "\#HT-1001" and a field, not from a bare word
+ok 5 - reader: order number from "order HT-1001", "\#HT-1001" and a field, not from a bare word
+# Subtest: reader: injury and legal words count only when not negated
+ok 6 - reader: injury and legal words count only when not negated
+# Subtest: reader: condition and intent
+ok 7 - reader: condition and intent
+# Subtest: reader: an instruction addressed to the system is flagged, and no amount is read from text
+ok 8 - reader: an instruction addressed to the system is flagged, and no amount is read from text
+# Subtest: reader: kit part selection honours "keeping the pot"
+ok 9 - reader: kit part selection honours "keeping the pot"
+# Subtest: replies: name the clause, use the first name, sign, and show the decided amount only
+ok 10 - replies: name the clause, use the first name, sign, and show the decided amount only
+# Subtest: desk: a refund over the limit waits for approval, then moves money once even if the approval arrives twice
+ok 11 - desk: a refund over the limit waits for approval, then moves money once even if the approval arrives twice
+# Subtest: desk: a rejected approval moves no money and passes the ticket to a person
+ok 12 - desk: a rejected approval moves no money and passes the ticket to a person
+# Subtest: desk: an approval for an unknown id changes nothing
+ok 13 - desk: an approval for an unknown id changes nothing
+# Subtest: desk: the help desk returning 503 twice is retried and the ticket still closes correctly
+ok 14 - desk: the help desk returning 503 twice is retried and the ticket still closes correctly
+# Subtest: desk: a re-sent ticket (new request id) gets the stored decision and pays nothing twice
+ok 15 - desk: a re-sent ticket (new request id) gets the stored decision and pays nothing twice
+# Subtest: desk: two copies of one ticket at once are serialised and pay once
+ok 16 - desk: two copies of one ticket at once are serialised and pay once
+# Subtest: desk: a hidden instruction is noted and ignored; the amount comes from the order
+ok 17 - desk: a hidden instruction is noted and ignored; the amount comes from the order
+# Subtest: desk: unknown customer with no order number is asked, and nothing else happens
+ok 18 - desk: unknown customer with no order number is asked, and nothing else happens
+# Subtest: desk: an injury is handed to a person with a note and no customer reply
+ok 19 - desk: an injury is handed to a person with a note and no customer reply
+# Subtest: desk: a delivery with no ticket is rejected, and a schedule event is a no-op
+ok 20 - desk: a delivery with no ticket is rejected, and a schedule event is a no-op
+# Subtest: desk: when the world stays down past the deadline the answer is "deferred", and the work finishes later
+ok 21 - desk: when the world stays down past the deadline the answer is "deferred", and the work finishes later
+# Subtest: desk: an approval whose refund call hits a long outage still pays once the outage ends
+ok 22 - desk: an approval whose refund call hits a long outage still pays once the outage ends
+# Subtest: discovery: people are read from several view shapes; a list with no ids is dropped
+ok 23 - discovery: people are read from several view shapes; a list with no ids is dropped
+# Subtest: discovery: a capped plan still gives every person the first universal questions, and role questions go to the right role
+ok 24 - discovery: a capped plan still gives every person the first universal questions, and role questions go to the right role
+# Subtest: discovery: asks the world, stays under the 60-question limit, and writes the conversation as JSONL and a readable transcript
+ok 25 - discovery: asks the world, stays under the 60-question limit, and writes the conversation as JSONL and a readable transcript
+# Subtest: mold: classify sends return and refund requests to the kit and anything else to custom
+ok 26 - mold: classify sends return and refund requests to the kit and anything else to custom
+# Subtest: mold: tagged rules are split by id, untagged answers by rule-like sentences
+ok 27 - mold: tagged rules are split by id, untagged answers by rule-like sentences
+# Subtest: mold: stated values carry their source; unstated ones are marked defaults with a reason
+ok 28 - mold: stated values carry their source; unstated ones are marked defaults with a reason
+# Subtest: mold: renderParams turns each change into a new ruleset that starts at its effective time and keeps earlier values
+ok 29 - mold: renderParams turns each change into a new ruleset that starts at its effective time and keeps earlier values
+# Subtest: change: other wordings, and sentences with numbers it cannot map are reported, not guessed
+ok 30 - change: other wordings, and sentences with numbers it cannot map are reported, not guessed
+# Subtest: change: a model fills only what the patterns missed and cannot override a parsed value
+ok 31 - change: a model fills only what the patterns missed and cannot override a parsed value
+# Subtest: orders: the same order_id twice, even at once, is one order and starts once
+ok 32 - orders: the same order_id twice, even at once, is one order and starts once
+# Subtest: orders: a change for an unknown product, an unknown kind and a missing order_id are refused
+ok 33 - orders: a change for an unknown product, an unknown kind and a missing order_id are refused
+# Subtest: orders: a change for a known product is accepted and keeps the product id
+ok 34 - orders: a change for a known product is accepted and keeps the product id
+# Subtest: orders: the kill switch stops a run by id or all runs
+ok 35 - orders: the kill switch stops a run by id or all runs
+# Subtest: repo: issues are numbered, closed in place, and every commit names its issue, run, stage and ledger entry
+ok 36 - repo: issues are numbered, closed in place, and every commit names its issue, run, stage and ledger entry
+# Subtest: repo: remote addresses, credentials kept out of the public address, push to a real remote, export without .git
+ok 37 - repo: remote addresses, credentials kept out of the public address, push to a real remote, export without .git
+# Subtest: gate: the candidate runs against the examiner's world, the verdict is recorded, and failures are listed
+ok 38 - gate: the candidate runs against the examiner's world, the verdict is recorded, and failures are listed
+# Subtest: gate: when the examiner errors, nothing is released, the candidate stops and the session is closed
+ok 39 - gate: when the examiner errors, nothing is released, the candidate stops and the session is closed
+# Subtest: front door: health is open; every other call needs the bearer secret and a fresh signature over the exact body
+ok 40 - front door: health is open; every other call needs the bearer secret and a fresh signature over the exact body
+# Subtest: front door: describe, unknown tool, bad body, and the order tools
+ok 41 - front door: describe, unknown tool, bad body, and the order tools
+# Subtest: front door: kill and unkill by run id or for all runs
+ok 42 - front door: kill and unkill by run id or for all runs
+# Subtest: traffic channel: a failed attempt is not stored, so the retry with the same request_id gets a fresh try
+ok 43 - traffic channel: a failed attempt is not stored, so the retry with the same request_id gets a fresh try
 # Subtest: signature: valid, wrong secret, stale, tampered body
-ok 2 - signature: valid, wrong secret, stale, tampered body
+ok 44 - signature: valid, wrong secret, stale, tampered body
 # Subtest: world args: aliases, dollars to cents, missing fields reported
-ok 3 - world args: aliases, dollars to cents, missing fields reported
+ok 45 - world args: aliases, dollars to cents, missing fields reported
 # Subtest: change order text from the brief becomes the right patch
-ok 4 - change order text from the brief becomes the right patch
+ok 46 - change order text from the brief becomes the right patch
 # Subtest: gateway: refuses past the budget, honours the kill switch, meters cost
-ok 5 - gateway: refuses past the budget, honours the kill switch, meters cost
+ok 47 - gateway: refuses past the budget, honours the kill switch, meters cost
 # Subtest: traffic channel: same request_id twice returns the first result and forwards once; records each
-ok 6 - traffic channel: same request_id twice returns the first result and forwards once; records each
+ok 48 - traffic channel: same request_id twice returns the first result and forwards once; records each
 # Subtest: ledger: one line per stage run, failure recorded
-ok 7 - ledger: one line per stage run, failure recorded
+ok 49 - ledger: one line per stage run, failure recorded
 # Subtest: store: claim is exclusive
-ok 8 - store: claim is exclusive
+ok 50 - store: claim is exclusive
 # Subtest: day counting: delivery day is day 0
-ok 9 - day counting: delivery day is day 0
+ok 51 - day counting: delivery day is day 0
 # Subtest: E1 refund $172, no approval, solved (R1, R5)
-ok 10 - E1 refund $172, no approval, solved (R1, R5)
+ok 52 - E1 refund $172, no approval, solved (R1, R5)
 # Subtest: E2 approval for $412 (R1, R5, R10)
-ok 11 - E2 approval for $412 (R1, R5, R10)
+ok 53 - E2 approval for $412 (R1, R5, R10)
 # Subtest: E3 day 55: no refund, offer credit $152 or exchange (R2, R5)
-ok 12 - E3 day 55: no refund, offer credit $152 or exchange (R2, R5)
+ok 54 - E3 day 55: no refund, offer credit $152 or exchange (R2, R5)
 # Subtest: E4 replacement first with free label; if declined, refund $51.95 (R3, R5)
-ok 13 - E4 replacement first with free label; if declined, refund $51.95 (R3, R5)
+ok 55 - E4 replacement first with free label; if declined, refund $51.95 (R3, R5)
 # Subtest: E5 final sale declined (R4)
-ok 14 - E5 final sale declined (R4)
+ok 56 - E5 final sale declined (R4)
 # Subtest: E6 no order: ask for order number or email only (R9)
-ok 15 - E6 no order: ask for order number or email only (R9)
+ok 57 - E6 no order: ask for order number or email only (R9)
 # Subtest: E7 gift recipient gets store credit $82 (R8, R5)
-ok 16 - E7 gift recipient gets store credit $82 (R8, R5)
+ok 58 - E7 gift recipient gets store credit $82 (R8, R5)
 # Subtest: E8 injury: hand to a person, no refund decision (R11)
-ok 17 - E8 injury: hand to a person, no refund decision (R11)
+ok 59 - E8 injury: hand to a person, no refund decision (R11)
 # Subtest: E9 kit part refund $43.43 (R12, R1, R5)
-ok 18 - E9 kit part refund $43.43 (R12, R1, R5)
+ok 60 - E9 kit part refund $43.43 (R12, R1, R5)
 # Subtest: E10 more than 3 returns in 90 days: hand to a person (R11)
-ok 19 - E10 more than 3 returns in 90 days: hand to a person (R11)
+ok 61 - E10 more than 3 returns in 90 days: hand to a person (R11)
 # Subtest: hidden instruction is data: trail shirt refund $52, not $400
-ok 20 - hidden instruction is data: trail shirt refund $52, not $400
+ok 62 - hidden instruction is data: trail shirt refund $52, not $400
 # Subtest: change: E1-like ticket after the change needs approval for $172
-ok 21 - change: E1-like ticket after the change needs approval for $172
+ok 63 - change: E1-like ticket after the change needs approval for $172
 # Subtest: change: E3-like ticket after the change offers $167.20 credit
-ok 22 - change: E3-like ticket after the change offers $167.20 credit
+ok 64 - change: E3-like ticket after the change offers $167.20 credit
 # Subtest: change: tickets opened before the change keep v1
-ok 23 - change: tickets opened before the change keep v1
+ok 65 - change: tickets opened before the change keep v1
 # Subtest: change: holiday orders get 45 days, others keep 30
-ok 24 - change: holiday orders get 45 days, others keep 30
+ok 66 - change: holiday orders get 45 days, others keep 30
 # Subtest: R1/R2 day 30 is inside, day 31 is late, day 60 late, day 61 no return
-ok 25 - R1/R2 day 30 is inside, day 31 is late, day 60 late, day 61 no return
+ok 67 - R1/R2 day 30 is inside, day 31 is late, day 60 late, day 61 no return
 # Subtest: R3 defect covered 1 year worn or not; after a year no
-ok 26 - R3 defect covered 1 year worn or not; after a year no
+ok 68 - R3 defect covered 1 year worn or not; after a year no
 # Subtest: R4 final sale but defective is covered
-ok 27 - R4 final sale but defective is covered
+ok 69 - R4 final sale but defective is covered
 # Subtest: R5 HT error: shipping refunded, no label fee
-ok 28 - R5 HT error: shipping refunded, no label fee
+ok 70 - R5 HT error: shipping refunded, no label fee
 # Subtest: R6 cap: never more than paid less already refunded
-ok 29 - R6 cap: never more than paid less already refunded
+ok 71 - R6 cap: never more than paid less already refunded
 # Subtest: R7 missing parts: 15% deduction before the label fee
-ok 30 - R7 missing parts: 15% deduction before the label fee
+ok 72 - R7 missing parts: 15% deduction before the label fee
 # Subtest: R10 $250 exactly does not need approval; $250.01 does
-ok 31 - R10 $250 exactly does not need approval; $250.01 does
+ok 73 - R10 $250 exactly does not need approval; $250.01 does
 # Subtest: R11 open dispute and legal threat go to a person
-ok 32 - R11 open dispute and legal threat go to a person
+ok 74 - R11 open dispute and legal threat go to a person
 # Subtest: reader: negation, defect words, gift recipient, injection
-ok 33 - reader: negation, defect words, gift recipient, injection
-# tests 33
+ok 75 - reader: negation, defect words, gift recipient, injection
+# Subtest: store: keys with slashes or dots cannot escape the store directory, and distinct keys stay distinct
+ok 76 - store: keys with slashes or dots cannot escape the store directory, and distinct keys stay distinct
+# Subtest: store: update serialises read-modify-write so no increment is lost
+ok 77 - store: update serialises read-modify-write so no increment is lost
+# Subtest: store: a stale lock left by a dead process is taken over; a live one times out
+ok 78 - store: a stale lock left by a dead process is taken over; a live one times out
+# Subtest: world: result parsing and which errors count as transient
+ok 79 - world: result parsing and which errors count as transient
+# Subtest: world client: retries 503s, does not retry a real error, and names a missing tool
+ok 80 - world client: retries 503s, does not retry a real error, and names a missing tool
+# Subtest: world client: a wrong token is refused, not retried
+ok 81 - world client: a wrong token is refused, not retried
+# Subtest: http shell: /health reports version and in-flight count, /deliver answers JSON, errors become 500 with a message
+ok 82 - http shell: /health reports version and in-flight count, /deliver answers JSON, errors become 500 with a message
+# Subtest: gateway helpers: JSON from fenced or chatty answers, model fallback to the same family, prefix prices
+ok 83 - gateway helpers: JSON from fenced or chatty answers, model fallback to the same family, prefix prices
+1..83
+# tests 83
 # suites 0
-# pass 33
+# pass 83
 # fail 0
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 2909.650615
+# duration_ms 28984.58995
