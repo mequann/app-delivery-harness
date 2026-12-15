@@ -161,21 +161,21 @@ test('orders: the same order_id twice, even at once, is one order and starts onc
   assert.equal(o.started.length, 1);
   assert.ok(acks.every(a => a.accepted && a.product_id === acks[0].product_id));
   const later = await o.submit(newOrder('A'));
-  assert.match(later.message, /same order_id seen before/);
+  assert.deepEqual(later, acks[0], 'the same order_id later gives exactly the first answer');
   assert.match(acks[0].product_id, /^halden-trail-[0-9a-f]{6}$/);
-  assert.deepEqual(await o.status('A'), { state: 'queued', stage: null, note: 'queued', release: null });
+  assert.deepEqual(await o.status('A'), { state: 'queued', note: 'queued' }, 'no null fields');
 });
 
-test('orders: a change for an unknown product, an unknown kind and a missing order_id are refused', async () => {
+test('orders: a change is accepted (its failure shows in order_status); an unknown kind and a missing order_id are refused', async () => {
   const o = orders();
   const c = await o.submit({ order_id: 'C', kind: 'change', product_id: 'nope', request_text: 'x' });
-  assert.equal(c.accepted, false);
-  assert.equal((await o.status('C')).state, 'failed');
-  assert.equal((await o.submit({ order_id: 'C', kind: 'change', product_id: 'nope', request_text: 'x' })).accepted, false, 'still refused when sent again');
+  assert.equal(c.accepted, true);
+  assert.deepEqual(await o.submit({ order_id: 'C', kind: 'change', product_id: 'nope', request_text: 'x' }), c, 'same answer when sent again');
   assert.equal((await o.submit({ order_id: 'K', kind: 'rebuild', request_text: 'x' })).accepted, false);
   assert.equal((await o.submit({ kind: 'new_product', request_text: 'x' })).accepted, false);
   assert.equal((await o.status('never-sent')).state, 'failed');
-  assert.equal(o.started.length, 0);
+  await new Promise(r => setImmediate(r));
+  assert.equal(o.started.length, 1, 'only the change started');
 });
 
 test('orders: a change for a known product is accepted and keeps the product id', async () => {
@@ -297,4 +297,14 @@ test('gate: when the examiner errors, nothing is released, the candidate stops a
     assert.equal(stopped, true);
     assert.ok(ex.seen.some(s => s.path === '/close'));
   } finally { ex.close(); }
+});
+
+test('repo: a failed push does not leak the token in the remote URL', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'leak-'));
+  const repo = new ProductRepo({ dir, productId: 'p', author: { name: 'bot', email: 'b@x' }, remote: 'https://bot:SECRET123@127.0.0.1:1/{repo}.git' });
+  await repo.init();
+  await repo.commit({ title: 't', issue: 1, runId: 'r', ledgerId: 'l', stage: 's' });
+  const r = await repo.push();
+  assert.equal(r.pushed, false);
+  assert.ok(!r.reason.includes('SECRET123'), r.reason);
 });

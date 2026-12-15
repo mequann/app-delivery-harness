@@ -7,3 +7,4 @@ ledger/*.jsonl
 conversations/*
 checks/records
 !conversations/README.md
+.env

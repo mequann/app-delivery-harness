@@ -1,6 +1,7 @@
 // Harness entry point. Serves the front door (MCP over streamable HTTP) on $PORT.
-//   POST /, /mcp   MCP (every call checked: Bearer secret + X-SimHours-Signature)
+//   POST /, /mcp   MCP (every call checked: Standard Webhooks signature with the registration secret)
 //   GET  /health   liveness
+//   POST /hooks/<product_id>   app webhooks (approval.decided, refund.settled), signed with the world's webhook_secret
 //   POST /admin/kill {run_id|all}, /admin/unkill   kill switch (needs the secret as Bearer)
 import http from 'node:http';
 import fs from 'node:fs';
@@ -60,8 +61,24 @@ export async function startHarness(over = {}) {
       const url = new URL(req.url, 'http://x');
       if (req.method === 'GET' && url.pathname === '/health') return json(res, 200, { ok: true, name: cfg.name, version: cfg.version });
       const raw = await readRaw(req);
+      const hook = req.method === 'POST' && url.pathname.match(/^\/hooks\/([\w.-]+)$/);
+      if (hook) {
+        const prod = await store.get('products', hook[1]);
+        if (!prod) return json(res, 404, { error: 'unknown product' });
+        const v = verify({ secret: prod.world?.webhook_secret, headers: req.headers, rawBody: raw, toleranceS: cfg.signatureToleranceS });
+        if (!v.ok) { log({ ev: 'webhook_refused', reason: v.reason, product: hook[1] }); return json(res, v.code, { error: v.reason }); }
+        const ev = JSON.parse(raw || '{}');
+        const wid = String(req.headers['webhook-id'] || crypto.randomUUID());
+        // Through the traffic channel: the same webhook-id twice is one delivery, recorded with the version that served it.
+        const work = channel.deliver({ product_id: hook[1], request_id: `wh-${wid}`, kind: ev.type, virtual_now: ev.timestamp, payload: { ...(ev.data || {}), event_id: wid } });
+        work.catch(e => log({ ev: 'webhook_error', product: hook[1], webhook_id: wid, error: e.message }));
+        // Answer within the 10 s limit. A failure answers 500 so Sim Hours retries.
+        // shortcut: work still running at 8 s is answered 202 and not retried if it fails later; persist a retry queue if that shows up in logs.
+        const code = await Promise.race([work.then(() => 200, () => 500), new Promise(r => setTimeout(() => r(202), 8000).unref())]);
+        return json(res, code, { ok: code !== 500 });
+      }
       const auth = verify({ secret: cfg.secret, headers: req.headers, rawBody: raw, toleranceS: cfg.signatureToleranceS });
-      if (!auth.ok) { log({ ev: 'auth_refused', reason: auth.reason, path: url.pathname }); return json(res, auth.code, { error: auth.reason }); }
+      if (!auth.ok) { log({ ev: 'auth_refused', reason: auth.reason, path: url.pathname, shape: auth.shape }); return json(res, auth.code, { error: auth.reason }); }
       if (url.pathname.startsWith('/admin/')) {
         const b = raw ? JSON.parse(raw) : {};
         const dir = path.join(cfg.workdir, 'state', 'kill'); fs.mkdirSync(dir, { recursive: true });

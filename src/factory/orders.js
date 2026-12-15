@@ -30,20 +30,19 @@ export class Orders {
 
   async submit(o) {
     const orderId = o.order_id;
-    if (!orderId) return { accepted: false, product_id: null, message: 'order_id is required' };
+    if (!orderId) return { accepted: false, message: 'order_id is required' };
     const prior = await this.store.get('orders', orderId);
-    if (prior) return { ...prior.ack, message: `${prior.ack.message} (same order_id seen before; one order)` };
+    if (prior) return prior.ack;
     const kind = o.kind || 'new_product';
     let productId = o.product_id;
     if (kind === 'change') {
-      const prod = productId && await this.store.get('products', productId);
-      if (!prod) { const ack = { accepted: false, product_id: productId || null, message: `unknown product ${productId}` }; await this.store.claim('orders', orderId, { order: o, ack, state: 'failed', note: ack.message }); return ack; }
+      // Accepted even if the product is not live; runChange reports the failure through order_status.
     } else if (kind === 'new_product') {
       productId = `${slug(o.client_name || 'product')}-${sha(o.run_id || orderId, 6)}`;
     } else {
-      return { accepted: false, product_id: null, message: `unknown kind ${kind}` };
+      return { accepted: false, message: `unknown kind ${kind}` };
     }
-    const ack = { accepted: true, product_id: productId, message: kind === 'change' ? 'Change accepted; building, checking and switching it in while traffic continues.' : 'Order accepted; discovery starts now.' };
+    const ack = { accepted: true, ...(productId ? { product_id: productId } : {}), message: kind === 'change' ? 'Change accepted; building, checking and switching it in while traffic continues.' : 'Order accepted; discovery starts now.' };
     const won = await this.store.claim('orders', orderId, { order: { ...o, product_id: productId, kind }, ack, state: 'queued', stage: null, note: 'queued', release: null, received_at: nowIso() });
     if (!won) return (await this.store.get('orders', orderId)).ack;
     setImmediate(() => this.start(orderId));
@@ -52,8 +51,9 @@ export class Orders {
 
   async status(orderId) {
     const s = await this.store.get('orders', orderId);
-    if (!s) return { state: 'failed', stage: null, note: `unknown order ${orderId}`, release: null };
-    return { state: s.state, stage: s.stage, note: s.note, release: s.release };
+    if (!s) return { state: 'failed', note: `unknown order ${orderId}` };
+    const release = s.release?.version ?? s.release;
+    return { state: s.state, ...(s.stage ? { stage: String(s.stage) } : {}), ...(s.note ? { note: String(s.note) } : {}), ...(release ? { release: String(release) } : {}) };
   }
 
   async set(orderId, fields) { return this.store.update('orders', orderId, (cur) => ({ ...cur, ...fields, updated_at: nowIso() })); }
@@ -109,8 +109,7 @@ export class Orders {
       issue1 = await repo.openIssue({ title: 'Discovery and mold v1', body: `Ask the client's people what the request leaves out and write the mold.\n\nRequest: ${o.request_text}`, runId: o.run_id, labels: ['analyse'] });
       await writeJson(path.join(repo.dir, 'mold.json'), mold);
       fs.mkdirSync(path.join(repo.dir, 'conversations'), { recursive: true });
-      fs.copyFileSync(disc.file, path.join(repo.dir, 'conversations', path.basename(disc.file)));
-      fs.copyFileSync(disc.file.replace(/\.jsonl$/, '.md'), path.join(repo.dir, 'conversations', path.basename(disc.file).replace(/\.jsonl$/, '.md')));
+      for (const f of [disc.file, disc.file.replace(/\.jsonl$/, '.md')]) if (fs.existsSync(f)) fs.copyFileSync(f, path.join(repo.dir, 'conversations', path.basename(f)));
       await repo.closeIssue(issue1.number, `mold v1 written from ${disc.qa.length} answers`);
       const commit = await repo.commit({ title: 'Write mold v1 from discovery', issue: issue1.number, runId: o.run_id, ledgerId: m.id, stage: 'analyse' });
       m.set({ commit, issue: issue1.number, notes: `${disc.qa.length} questions; kind ${mold.kind}; ${Object.values(mold.parameters).filter(p => p.default).length} defaults marked` });
@@ -196,7 +195,7 @@ export class Orders {
       m.set({ commit: built.commit, notes: `switched ${switched.from || '(none)'} -> ${version}` });
     });
     const push = await repo.push();
-    const release = { product_id: o.product_id, version, repo_url: repo.publicUrl(), commit_sha: built.commit, ...(process.env.HARNESS_IMAGE_DIGEST ? { image_digest: process.env.HARNESS_IMAGE_DIGEST } : {}), notes: `${built.harness}; gate ${built.gate.total - built.gate.failed}/${built.gate.total} checks passed (money checks x${built.gate.repeats || 1}); mold v${mold.version}${push.pushed ? '' : `; not pushed: ${push.reason}`}` };
+    const release = { product_id: o.product_id, version, repo_url: repo.publicUrl(), commit_sha: built.commit, ...(this.cfg.publicUrl ? { webhook_url: `${this.cfg.publicUrl}/hooks/${o.product_id}` } : {}), ...(process.env.HARNESS_IMAGE_DIGEST ? { image_digest: process.env.HARNESS_IMAGE_DIGEST } : {}), notes: `${built.harness}; gate ${built.gate.total - built.gate.failed}/${built.gate.total} checks passed (money checks x${built.gate.repeats || 1}); mold v${mold.version}${push.pushed ? '' : `; not pushed: ${push.reason}`}` };
     await this.store.put('products', o.product_id, { product_id: o.product_id, client_name: o.client_name || prodRec?.client_name, kind: mold.kind, run_id: o.run_id || prodRec?.run_id, mold_version: mold.version, live_version: version, env, world: o.world, model_gateway: o.model_gateway || prodRec?.model_gateway, repo_dir: repo.dir, orders: [...(prodRec?.orders || []), o.order_id] });
     await appendJsonl(path.join(this.cfg.recordsDir, 'releases.jsonl'), { ...release, order_id: id, run_id: o.run_id, kind: first ? 'new_product' : 'change', time: nowIso(), virtual_now: o.virtual_now, gate: { pass: built.gate.pass, total: built.gate.total, failed: built.gate.failed }, pushed: push.pushed });
     if (first) await world.call('mark_build_complete', { order_id: id, release });
@@ -208,6 +207,7 @@ export class Orders {
   async runChange(o) {
     const id = o.order_id;
     const prod = await this.store.get('products', o.product_id);
+    if (!prod?.live_version) throw new Error(`product ${o.product_id || '(none)'} has no live version to change`);
     // A change order may come without the world; use the one the product was built with.
     o.world = { ...(prod?.world || {}), ...(o.world || {}) };
     o.model_gateway = o.model_gateway || prod?.model_gateway;

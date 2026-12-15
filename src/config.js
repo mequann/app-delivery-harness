@@ -4,6 +4,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+// Values from .env fill in what the shell did not set (Node 20.12+ loadEnvFile never overrides).
+if (fs.existsSync(path.join(ROOT, '.env'))) process.loadEnvFile(path.join(ROOT, '.env'));
 const file = JSON.parse(fs.readFileSync(path.join(ROOT, 'harness.config.json'), 'utf8'));
 const env = process.env;
 
@@ -18,6 +20,7 @@ export function loadConfig(over = {}) {
     signatureToleranceS: Number(env.SIGNATURE_TOLERANCE_S || 300),
     workdir,
     recordsDir: path.resolve(env.HARNESS_RECORDS_DIR || (env.SIMHOURS_WORKDIR ? path.join(workdir, 'records') : ROOT)),
+    publicUrl: (env.PUBLIC_URL || '').trim().replace(/\/+$/, ''),
     repoUrl: env.HARNESS_REPO_URL || file.repo_url || '',
     gitRemote: env.SIMHOURS_GIT_REMOTE || env.HARNESS_GIT_REMOTE || '',
     gitAuthor: { name: env.HARNESS_GIT_NAME || 'trp2-harness-bot', email: env.HARNESS_GIT_EMAIL || 'harness-bot@users.noreply.local' },

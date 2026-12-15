@@ -16,14 +16,18 @@ import * as S from '../sim/halden-scenario.js';
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'trp2-test-'));
 
-test('signature: valid, wrong secret, stale, tampered body', () => {
-  const body = '{"a":1}', secret = 's3cret';
-  const headers = (sig, bearer = secret) => ({ authorization: `Bearer ${bearer}`, 'x-simhours-signature': sig });
-  assert.equal(verify({ secret, headers: headers(sign(secret, body)), rawBody: body }).ok, true);
-  assert.equal(verify({ secret, headers: headers(sign(secret, body), 'other'), rawBody: body }).ok, false);
-  assert.equal(verify({ secret, headers: headers(sign(secret, body, Math.floor(Date.now() / 1000) - 3600)), rawBody: body }).ok, false);
-  assert.equal(verify({ secret, headers: headers(sign(secret, body)), rawBody: '{"a":2}' }).ok, false);
-  assert.equal(verify({ secret, headers: { authorization: `Bearer ${secret}` }, rawBody: body }).ok, false);
+test('signature (Standard Webhooks): valid, wrong secret, stale, tampered body, rotation list, known vector', () => {
+  const body = '{"a":1}', secret = 'whsec_' + Buffer.from('s3cret-key-bytes').toString('base64');
+  assert.equal(verify({ secret, headers: sign(secret, body), rawBody: body }).ok, true);
+  assert.equal(verify({ secret, headers: sign('whsec_' + Buffer.from('other').toString('base64'), body), rawBody: body }).ok, false);
+  assert.equal(verify({ secret, headers: sign(secret, body, { t: Math.floor(Date.now() / 1000) - 3600 }), rawBody: body }).ok, false);
+  assert.equal(verify({ secret, headers: sign(secret, body), rawBody: '{"a":2}' }).ok, false);
+  assert.equal(verify({ secret, headers: {}, rawBody: body }).ok, false);
+  const h = sign(secret, body);
+  assert.equal(verify({ secret, headers: { ...h, 'webhook-signature': `v1,AAAA ${h['webhook-signature']}` }, rawBody: body }).ok, true);
+  // Test vector from the Standard Webhooks reference libraries.
+  const vec = { 'webhook-id': 'msg_p5jXN8AQM9LWM0D4loKWxJek', 'webhook-timestamp': '1614265330', 'webhook-signature': 'v1,g0hM9SsE+OTPJTGt/tmIKtSyZlE3uFJELVlNIOLJ1OE=' };
+  assert.equal(verify({ secret: 'whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw', headers: vec, rawBody: '{"test": 2432232314}', now: 1614265330 * 1000 }).ok, true);
 });
 
 test('world args: aliases, dollars to cents, missing fields reported', () => {
@@ -61,7 +65,7 @@ test('gateway: refuses past the budget, honours the kill switch, meters cost', a
 test('traffic channel: same request_id twice returns the first result and forwards once; records each', async () => {
   const dir = tmp();
   let forwards = 0;
-  const deployer = { forward: async (pid, body) => { forwards++; await new Promise(r => setTimeout(r, 50)); return { version: 'v1', body: { status: 'handled', summary: `done ${forwards}` } }; } };
+  const deployer = { live: () => ({}), forward: async (pid, body) => { forwards++; await new Promise(r => setTimeout(r, 50)); return { version: 'v1', body: { status: 'handled', summary: `done ${forwards}` } }; } };
   const ch = new TrafficChannel({ deployer, store: new Store(path.join(dir, 'state')), recordsDir: dir, runOf: async () => 'run-x' });
   const args = { product_id: 'p', request_id: 'r1', kind: 'ticket.created', virtual_now: '2026-12-14T16:00:00Z', payload: {} };
   const [a, b] = await Promise.all([ch.deliver(args), ch.deliver(args)]);

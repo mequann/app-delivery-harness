@@ -1,6 +1,7 @@
 // Local contract simulation: plays Sim Hours against the harness end to end,
 // on the Halden Trail case from the brief, with a fake world.
-//   - every call signed (Bearer + X-SimHours-Signature), and a bad one refused
+//   - every call signed (Standard Webhooks), and a bad one refused
+//   - approvals sent as signed approval.decided webhooks to the app's webhook route, twice
 //   - describe, submit_order (twice: one order), order_status polling
 //   - discovery via ask_person, gate, blue-green deploy, mark_build_complete
 //   - a shift in bursts with help-desk 503s, a repeated request_id, approvals
@@ -17,7 +18,8 @@ import { HaldenWorld } from './world-model.js';
 import * as S from './halden-scenario.js';
 import { sign } from '../src/frontdoor/auth.js';
 
-const SECRET = process.env.HARNESS_SECRET || 'sim-registration-secret';
+const SECRET = process.env.HARNESS_SECRET || 'whsec_' + Buffer.from('sim-registration-secret').toString('base64');
+const WEBHOOK_SECRET = 'whsec_' + Buffer.from('sim-webhook-secret').toString('base64');
 // HARNESS_URL=https://.../mcp runs the simulation against an already running
 // harness (for example the container) instead of starting one in-process.
 const EXTERNAL = process.env.HARNESS_URL || '';
@@ -28,7 +30,7 @@ const check = (name, ok, detail = '') => { results.push({ name, ok: !!ok, detail
 let rpcId = 0;
 async function rpc(url, method, params, { secret = SECRET, badSig = false } = {}) {
   const raw = JSON.stringify({ jsonrpc: '2.0', id: ++rpcId, method, params });
-  const headers = { 'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization: `Bearer ${secret}`, 'x-simhours-signature': badSig ? 't=1,v1=00' : sign(secret, raw) };
+  const headers = { 'content-type': 'application/json', accept: 'application/json, text/event-stream', ...sign(secret, raw), ...(badSig ? { 'webhook-signature': 'v1,AAAA' } : {}) };
   const r = await fetch(url, { method: 'POST', headers, body: raw });
   const text = await r.text();
   if (!r.ok) return { httpStatus: r.status, error: text };
@@ -56,7 +58,7 @@ async function main() {
     const { execFileSync } = await import('node:child_process');
     const expectedPid = `${slug('Halden Trail')}-${sha(process.env.SIM_RUN_ID || 'sim-run-1', 6)}`;
     execFileSync('git', ['init', '-q', '--bare', '-b', 'main', path.join(tmp, 'remote', `${expectedPid}.git`)]);
-    h = await startHarness({ port: 0, host: '127.0.0.1', secret: SECRET, workdir: path.join(tmp, 'work'), recordsDir: path.join(tmp, 'records'), gitRemote: path.join(tmp, 'remote', '{repo}.git') });
+    h = await startHarness({ port: 0, host: '127.0.0.1', secret: SECRET, workdir: path.join(tmp, 'work'), recordsDir: path.join(tmp, 'records'), gitRemote: path.join(tmp, 'remote', '{repo}.git'), publicUrl: 'https://harness.example' });
     url = h.url;
   }
   const t0 = Date.now();
@@ -65,7 +67,7 @@ async function main() {
     const bad = await rpc(url, 'tools/list', {}, { badSig: true });
     check('front door refuses a bad signature', bad.httpStatus === 401);
     const wrong = await rpc(url, 'tools/list', {}, { secret: 'not-the-secret' });
-    check('front door refuses a wrong bearer secret', wrong.httpStatus === 401);
+    check('front door refuses a signature made with another secret', wrong.httpStatus === 401);
     const list = await rpc(url, 'tools/list', {});
     check('tools/list has the four contract tools', ['describe', 'submit_order', 'order_status', 'deliver'].every(n => list.tools.some(t => t.name === n)));
 
@@ -74,7 +76,7 @@ async function main() {
 
     // New product
     const RUN = process.env.SIM_RUN_ID || 'sim-run-1';
-    const order = { order_id: `ord-new-${RUN}`, run_id: RUN, kind: 'new_product', client_name: 'Halden Trail', request_text: S.REQUEST_TEXT, world: { mcp_url: fw.url, factory_token: world.factoryToken, app_token: world.appToken, expires_at: '2026-12-31T00:00:00Z' }, virtual_now: world.virtualNow };
+    const order = { order_id: `ord-new-${RUN}`, run_id: RUN, kind: 'new_product', client_name: 'Halden Trail', request_text: S.REQUEST_TEXT, world: { mcp_url: fw.url, factory_token: world.factoryToken, app_token: world.appToken, webhook_secret: WEBHOOK_SECRET, expires_at: '2026-12-31T00:00:00Z' }, virtual_now: world.virtualNow };
     const a1 = await tool(url, 'submit_order', order);
     const a2 = await tool(url, 'submit_order', order);
     check('submit_order answers within 10 s', a1._ms < 10000 && a1.accepted, `${a1._ms} ms`);
@@ -93,6 +95,11 @@ async function main() {
     check('mark_build_complete called once with a release record', world.releases.length === 1 && world.releases[0].release?.commit_sha && world.releases[0].release?.version === 'v1', JSON.stringify(world.releases[0]?.release || {}).slice(0, 200));
     check('discovery asked people through ask_person', world.questions.length > 0 && world.questions.length <= 60, `${world.questions.length} questions`);
 
+    const hookBase = url.replace(/\/mcp$/, '');
+    check('release record carries webhook_url', !world.releases[0].release?.webhook_url || world.releases[0].release.webhook_url.endsWith(`/hooks/${pid}`), world.releases[0].release?.webhook_url || '(PUBLIC_URL not set)');
+    const bogus = await fetch(`${hookBase}/hooks/${pid}`, { method: 'POST', headers: { 'content-type': 'application/json', ...sign('whsec_' + Buffer.from('nope').toString('base64'), '{}') }, body: '{}' });
+    check('webhook route refuses a bad signature', bogus.status === 401);
+
     // Approvals: when the app asks, a person decides; the event arrives twice.
     const approvals = [];
     world.on((ev, a) => { if (ev === 'approval_requested' && a.copy === 'live') approvals.push(a); });
@@ -106,8 +113,13 @@ async function main() {
           if (handledApprovals.has(a.approval_id)) continue;
           handledApprovals.add(a.approval_id);
           const ev = { approval_id: a.approval_id, ticket_id: a.ticket_id, decision: 'approved', decided_by: 'tomas', event_id: `ev-${a.approval_id}` };
-          answers.push(await deliver('approval.decided', ev, world.virtualNow));
-          answers.push(await deliver('approval.decided', ev, world.virtualNow)); // duplicate event
+          const raw = JSON.stringify({ type: 'approval.decided', timestamp: new Date().toISOString(), data: ev });
+          const hdrs = { 'content-type': 'application/json', ...sign(WEBHOOK_SECRET, raw, { id: `msg_${ev.event_id}` }) };
+          for (let copy = 0; copy < 2; copy++) { // the same event twice, same webhook-id
+            const t0 = Date.now();
+            const r = await fetch(`${hookBase}/hooks/${pid}`, { method: 'POST', headers: hdrs, body: raw });
+            check(`approval webhook ${copy ? 'repeat ' : ''}answered 2xx within 10 s`, r.ok && Date.now() - t0 < 10000, `${r.status}, ${Date.now() - t0} ms`);
+          }
         }
         await sleep(200);
       }

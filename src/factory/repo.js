@@ -84,7 +84,11 @@ export class ProductRepo {
     if (!url) return { pushed: false, reason: 'no git remote configured' };
     if (this.github.token && this.github.owner && /github\.com/.test(url)) await this.ensureGithubRepo();
     try { await this.git('push', '-q', url, 'HEAD:refs/heads/main'); return { pushed: true, url: this.publicUrl() }; }
-    catch (e) { this.log({ ev: 'push_failed', error: e.message.slice(0, 300) }); return { pushed: false, reason: e.message.slice(0, 200) }; }
+    catch (e) {
+      // Node's error message repeats the command line, which holds the remote URL and its token.
+      const msg = e.message.replace(/\/\/[^@\s/]+@/g, '//***@');
+      this.log({ ev: 'push_failed', error: msg.slice(0, 300) }); return { pushed: false, reason: msg.slice(0, 200) };
+    }
   }
 
   async ensureGithubRepo() {

@@ -20,7 +20,7 @@ async function harness() {
   let n = 0;
   const post = (p, obj, { secret = SECRET, t, raw } = {}) => {
     const body = raw ?? JSON.stringify(obj);
-    const headers = { 'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization: `Bearer ${secret}`, 'x-simhours-signature': sign(SECRET, body, t) };
+    const headers = { 'content-type': 'application/json', accept: 'application/json, text/event-stream', ...sign(secret, body, t ? { t } : {}) };
     return fetch(base + p, { method: 'POST', headers, body });
   };
   const rpc = async (method, params) => (await (await post('/mcp', { jsonrpc: '2.0', id: ++n, method, params })).json());
@@ -28,7 +28,7 @@ async function harness() {
   return { h, dir, base, post, rpc, tool };
 }
 
-test('front door: health is open; every other call needs the bearer secret and a fresh signature over the exact body', async () => {
+test('front door: health is open; every other call needs a fresh Standard Webhooks signature over the exact body', async () => {
   const f = await harness();
   try {
     assert.equal((await fetch(`${f.base}/health`)).status, 200);
@@ -38,7 +38,7 @@ test('front door: health is open; every other call needs the bearer secret and a
     assert.equal((await f.post('/mcp', { jsonrpc: '2.0', id: 2, method: 'tools/list' }, { secret: 'wrong' })).status, 401);
     assert.equal((await f.post('/mcp', { jsonrpc: '2.0', id: 3, method: 'tools/list' }, { t: Math.floor(Date.now() / 1000) - 600 })).status, 401);
     const body = JSON.stringify({ jsonrpc: '2.0', id: 4, method: 'tools/list' });
-    const tampered = await fetch(`${f.base}/mcp`, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization: `Bearer ${SECRET}`, 'x-simhours-signature': sign(SECRET, body) }, body: body.replace('tools/list', 'tools/call') });
+    const tampered = await fetch(`${f.base}/mcp`, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', ...sign(SECRET, body) }, body: body.replace('tools/list', 'tools/call') });
     assert.equal(tampered.status, 401);
     const unsigned = await fetch(`${f.base}/admin/kill`, { method: 'POST', body: '{"all":true}' });
     assert.equal(unsigned.status, 401);
@@ -62,7 +62,10 @@ test('front door: describe, unknown tool, bad body, and the order tools', async 
     const st = (await f.tool('order_status', { order_id: 'never' })).structuredContent;
     assert.equal(st.state, 'failed');
     const ch = (await f.tool('submit_order', { order_id: 'c1', kind: 'change', product_id: 'nope', request_text: 'x' })).structuredContent;
-    assert.equal(ch.accepted, false);
+    assert.equal(ch.accepted, true, 'a change is accepted; order_status reports it failed');
+    const live = (await f.tool('deliver', { product_id: 'not-live', request_id: 'q1', kind: 'ticket.created', payload: {} }));
+    assert.equal(live.isError, undefined, 'no tool error for a product with no live version');
+    assert.equal(live.structuredContent.status, 'rejected');
     const del = (await f.tool('deliver', { product_id: 'p', kind: 'ticket.created' })).structuredContent;
     assert.equal(del.status, 'rejected');
   } finally { await f.h.close(); }
@@ -92,7 +95,7 @@ test('front door: kill and unkill by run id or for all runs', async () => {
 test('traffic channel: a failed attempt is not stored, so the retry with the same request_id gets a fresh try', async () => {
   const dir = tmp();
   let n = 0;
-  const deployer = { forward: async () => { n++; if (n === 1) throw new Error('app crashed'); return { version: 'v2', body: { status: 'weird', summary: 'x'.repeat(2000) } }; } };
+  const deployer = { live: () => ({}), forward: async () => { n++; if (n === 1) throw new Error('app crashed'); return { version: 'v2', body: { status: 'weird', summary: 'x'.repeat(2000) } }; } };
   const ch = new TrafficChannel({ deployer, store: new Store(path.join(dir, 'state')), recordsDir: dir, runOf: async () => null });
   const args = { product_id: 'p', request_id: 'r1', kind: 'ticket.created', payload: {} };
   await assert.rejects(ch.deliver(args), /app crashed/);

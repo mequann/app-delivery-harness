@@ -14,7 +14,7 @@ Sim Hours ──signed MCP──► front door (src/frontdoor) ──► orders 
 
 ## Front door
 
-`src/server.js` and `src/frontdoor/`. An MCP server over streamable HTTP, stateless (a fresh MCP server per HTTP request, so nothing is lost between calls). Every request's raw body is checked before it is parsed: `Authorization: Bearer <secret>` and `X-SimHours-Signature: t=<unix>,v1=<HMAC-SHA256("<t>.<body>")>`, compared in constant time, with a 300-second freshness window. Four tools:
+`src/server.js` and `src/frontdoor/`. An MCP server over streamable HTTP, stateless (a fresh MCP server per HTTP request, so nothing is lost between calls). Every request's raw body is checked before it is parsed: the Standard Webhooks headers `webhook-id`, `webhook-timestamp` and `webhook-signature: v1,<base64 HMAC-SHA256("<id>.<timestamp>.<body>")>`, keyed with the base64-decoded `whsec_` registration secret, compared in constant time, with a 300-second freshness window. App webhooks (`approval.decided`, `refund.settled`) arrive at `POST /hooks/<product_id>` (the release's `webhook_url`), are checked the same way with the order's `world.webhook_secret`, and go through the traffic channel as a delivery whose request id is `wh-<webhook-id>`, so a repeated webhook-id is acted on once and the serving version is recorded; the route answers within 8 s (500 on failure, so Sim Hours retries). Four tools:
 
 - `describe` returns `contract_version "1"`, name, version, repo URL, harnesses and models from `harness.config.json`.
 - `submit_order` claims the `order_id` with an exclusive file create, so the same order twice is one order; it answers at once and the pipeline runs in the background. A new product's id is the client name plus a hash of the run id.

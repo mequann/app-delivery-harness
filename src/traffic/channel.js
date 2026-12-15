@@ -14,7 +14,7 @@ export class TrafficChannel {
 
   async deliver(args) {
     const { product_id: pid, request_id: rid } = args;
-    if (!pid || !rid) return { request_id: rid || null, status: 'rejected', served_by_version: null, summary: 'product_id and request_id are required' };
+    if (!pid || !rid) return { request_id: String(rid ?? ''), status: 'rejected', summary: 'product_id and request_id are required' };
     const key = `${pid}/${rid}`;
     const received = Date.now();
     // The in-flight promise is registered before any await, so concurrent
@@ -38,6 +38,7 @@ export class TrafficChannel {
   }
 
   async serve(args) {
+    if (!this.deployer.live(args.product_id)) return { request_id: args.request_id, status: 'rejected', summary: `No live version of product ${args.product_id}.` };
     const body = { request_id: args.request_id, kind: args.kind, virtual_now: args.virtual_now, payload: args.payload || {} };
     const { version, body: out } = await this.deployer.forward(args.product_id, body, this.timeoutMs);
     const status = ['handled', 'deferred', 'rejected'].includes(out.status) ? out.status : 'handled';

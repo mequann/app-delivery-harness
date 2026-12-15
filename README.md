@@ -8,7 +8,7 @@ A delivery harness that implements **Factory contract v1**. Sim Hours (the clien
 
 ## Start it
 
-Needs Node.js 20 or newer and git.
+Needs Node.js 20.12 or newer and git. Settings go in a `.env` file in this folder (copy `.env.example`); it is read at start and never committed.
 
 ```bash
 npm install
@@ -21,7 +21,8 @@ Useful settings (all optional):
 | Variable | What it does |
 | --- | --- |
 | `PORT` | Port of the front door (default 8080). |
-| `SIMHOURS_REGISTRATION_SECRET` | Checks `Authorization: Bearer` and `X-SimHours-Signature` on every call. Without it the front door accepts unsigned calls (local testing only). |
+| `SIMHOURS_REGISTRATION_SECRET` | The `whsec_…` secret Sim Hours shows at registration. Every call must carry a valid Standard Webhooks signature (`webhook-id`, `webhook-timestamp`, `webhook-signature`). Without it the front door accepts unsigned calls (local testing only). |
+| `PUBLIC_URL` | The harness's public https address (your tunnel). Each release record sends `webhook_url: <PUBLIC_URL>/hooks/<product_id>`, where Sim Hours posts `approval.decided` and `refund.settled`. Without it, approvals never reach the app. |
 | `HARNESS_GIT_REMOTE` (or `SIMHOURS_GIT_REMOTE`) | Where each product repository is pushed. Either a URL with `{repo}` in it, for example `https://<user>:<token>@github.com/<user>/{repo}.git`, or a base URL to which `/<product_id>.git` is added. The repositories must exist first, unless `HARNESS_GITHUB_TOKEN` and `HARNESS_GITHUB_OWNER` are set, in which case the harness creates private GitHub repositories and also opens its issues there. |
 | `MODEL_ANTHROPIC_BASE_URL`, `MODEL_OPENAI_BASE_URL`, `MODEL_API_KEY`, `MODEL_BUDGET_USD` | A model service for discovery follow-ups and for building an unknown client's app. If the order carries `model_gateway`, that one is used instead. |
 | `SIMHOURS_WORKDIR` | Working files (product repositories, app state, logs). Default `./data`. When set, records go to `$SIMHOURS_WORKDIR/records`. |

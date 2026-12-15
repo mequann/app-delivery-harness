@@ -92,7 +92,7 @@ export const ANSWERS = {
   ],
   sam: [
     [/system|tool|service|error|retry|503|fail|outage/i, 'Test mode only. Use idempotency keys on every money call. The help desk sometimes returns 503, so retry.'],
-    [/approv|chat|channel/i, 'Approvals go to #refund-approvals. Decisions arrive as approval.decided deliveries and can arrive twice.'],
+    [/approv|chat|channel/i, 'Approvals go to #refund-approvals. Decisions arrive at the app as approval.decided webhooks and can arrive twice.'],
     [/test|mode|real money|live/i, 'Test mode only. No real money.'],
   ],
 };
