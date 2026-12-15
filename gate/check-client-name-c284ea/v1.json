@@ -1,0 +1,18 @@
+{
+  "product_id": "check-client-name-c284ea",
+  "version": "v1",
+  "kind": "custom",
+  "pass": true,
+  "total": 4,
+  "failed": 0,
+  "suite": {
+    "name": "generic",
+    "author_model": null,
+    "checks": 4
+  },
+  "failures": [],
+  "not_applicable": [],
+  "ms": 111,
+  "at": "2026-12-15T20:21:36.666Z",
+  "released": true
+}
