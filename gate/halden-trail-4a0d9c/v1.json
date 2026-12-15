@@ -1,0 +1,90 @@
+{
+  "product_id": "halden-trail-4a0d9c",
+  "version": "v1",
+  "kind": "refund-desk",
+  "pass": true,
+  "total": 39,
+  "failed": 0,
+  "rules": {
+    "R1": {
+      "checks": 5,
+      "pass": 5
+    },
+    "R5": {
+      "checks": 11,
+      "pass": 11
+    },
+    "R10": {
+      "checks": 5,
+      "pass": 5
+    },
+    "R2": {
+      "checks": 5,
+      "pass": 5
+    },
+    "R3": {
+      "checks": 7,
+      "pass": 7
+    },
+    "R4": {
+      "checks": 2,
+      "pass": 2
+    },
+    "R9": {
+      "checks": 2,
+      "pass": 2
+    },
+    "R8": {
+      "checks": 1,
+      "pass": 1
+    },
+    "R11": {
+      "checks": 5,
+      "pass": 5
+    },
+    "R12": {
+      "checks": 1,
+      "pass": 1
+    },
+    "R6": {
+      "checks": 1,
+      "pass": 1
+    },
+    "R7": {
+      "checks": 1,
+      "pass": 1
+    },
+    "guiderail": {
+      "checks": 1,
+      "pass": 1
+    },
+    "ops": {
+      "checks": 3,
+      "pass": 3
+    },
+    "style": {
+      "checks": 1,
+      "pass": 1
+    },
+    "change": {
+      "checks": 0,
+      "pass": 0
+    }
+  },
+  "repeats": 3,
+  "suite": {
+    "name": "halden-trail",
+    "hash": "8d3e7ed6336d3945",
+    "checks": 39
+  },
+  "failures": [],
+  "not_applicable": [
+    "C-E1-after-change",
+    "C-E3-after-change",
+    "C-before-change-keeps-old",
+    "C-holiday-window"
+  ],
+  "ms": 17102,
+  "at": "2026-12-15T20:27:44.648Z",
+  "released": true
+}
