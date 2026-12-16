@@ -57,7 +57,7 @@ export function resolveToolName(canonical, names) {
 }
 
 /** Map canonical args onto a JSON schema's property names. Pure; exported for tests. */
-export function mapArgs(schema, args, { token } = {}) {
+export function mapArgs(schema, args, { token, centsTool = false } = {}) {
   const props = schema && schema.properties ? schema.properties : null;
   if (!props || Object.keys(props).length === 0) return { ...args };
   const out = {};
@@ -70,7 +70,8 @@ export function mapArgs(schema, args, { token } = {}) {
       used.add(target);
       let val = v;
       const p = props[target] || {};
-      const wantsCents = /cents/i.test(target) || /\bcents\b/i.test(p.description || '');
+      // The app works in dollars; a tool described as "in cents" takes cents.
+      const wantsCents = /cents/i.test(target) || /\bcents\b/i.test(p.description || '') || (k === 'amount' && centsTool);
       if (k === 'amount' && wantsCents && typeof v === 'number') val = Math.round(v * 100);
       if (p.type === 'string' && typeof val === 'number') val = String(val);
       if (p.type === 'integer' && typeof val === 'number' && !wantsCents) val = Math.round(val);
@@ -88,10 +89,19 @@ export function mapArgs(schema, args, { token } = {}) {
 }
 
 export function parseResult(res) {
-  if (res && res.structuredContent && typeof res.structuredContent === 'object') return res.structuredContent;
+  if (res && res.structuredContent && typeof res.structuredContent === 'object') return unwrapEnvelope(res.structuredContent);
   const texts = (res && res.content ? res.content : []).filter(c => c.type === 'text').map(c => c.text);
   const joined = texts.join('\n');
-  try { return JSON.parse(joined); } catch { return { text: joined }; }
+  try { return unwrapEnvelope(JSON.parse(joined)); } catch { return { text: joined }; }
+}
+
+// Sim Hours wraps every result: { ok, data, error, grade }, and service calls put the answer in
+// data.response. Returns the answer; ok:false is returned as { __error } for call() to throw.
+export function unwrapEnvelope(r) {
+  if (!r || typeof r !== 'object' || Array.isArray(r) || !('ok' in r) || !('error' in r)) return r;
+  if (r.ok === false) return { __error: r.error || 'request refused' };
+  const d = r.data;
+  return d && typeof d === 'object' && 'response' in d && 'tool' in d ? d.response : (d ?? r);
 }
 
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
@@ -149,11 +159,15 @@ export class WorldClient {
       attempt++;
       try {
         const tool = await this.tool(canonical);
-        const mapped = mapArgs(tool.inputSchema, args, { token: this.token });
+        const mapped = mapArgs(tool.inputSchema, args, { token: this.token, centsTool: /\bcents\b/i.test(tool.description || '') });
         if (mapped.__missing) throw new WorldError(`${tool.name}: missing required ${mapped.__missing.join(', ')}`, { tool: canonical });
         const c = await this.connect();
         const res = await c.callTool({ name: tool.name, arguments: mapped }, undefined, { timeout: this.callTimeoutMs });
         const parsed = parseResult(res);
+        if (parsed && parsed.__error !== undefined && !res.isError) {
+          const msg = typeof parsed.__error === 'string' ? parsed.__error : JSON.stringify(parsed.__error);
+          throw new WorldError(`${tool.name}: ${msg}`, { transient: isTransientText(msg), tool: canonical });
+        }
         if (res.isError) {
           const msg = (parsed && (parsed.error || parsed.message || parsed.text)) || JSON.stringify(parsed);
           throw new WorldError(`${tool.name}: ${typeof msg === 'string' ? msg : JSON.stringify(msg)}`, { transient: isTransientText(msg), tool: canonical });

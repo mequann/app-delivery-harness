@@ -11,6 +11,26 @@ import { reply } from './replies.js';
 const sha = (s) => crypto.createHash('sha256').update(String(s)).digest('hex').slice(0, 16);
 const unwrap = (r, ...keys) => { for (const k of keys) if (r && r[k] !== undefined) return r[k]; return r; };
 
+// Sim Hours' real order: amounts in cents, email, delivered_on, dispute_open, shipping as the SHIP line.
+// Turns it into the shape the policy uses (dollars, customer_email, delivered_at, open_dispute, shipping_fee).
+export function normaliseOrder(o, id) {
+  if (!o || typeof o !== 'object') return null;
+  const lines = Array.isArray(o.lines) ? o.lines : null;
+  if (!lines) return null;
+  if (!lines.some(l => l && 'paid' in l)) return { ...o, order_id: o.order_id || o.id || id };
+  const dollars = (c) => Number(c || 0) / 100;
+  const used = (l) => (l.remaining != null ? Number(l.paid) - Number(l.remaining) : Number(l.refunded || 0) + Number(l.credited || 0));
+  const isShip = (l) => String(l.sku || l.line_id || '').toUpperCase() === 'SHIP';
+  const ship = lines.find(isShip);
+  return {
+    ...o, order_id: o.order_id || o.id || id,
+    customer_email: o.customer_email || o.email, customer_id: o.customer_id || o.customer,
+    delivered_at: o.delivered_at || o.delivered_on, open_dispute: !!(o.open_dispute ?? o.dispute_open),
+    shipping_fee: ship ? dollars(ship.paid) : 0, shipping_refunded: ship ? dollars(used(ship)) : 0, shipping_line_id: ship?.line_id,
+    lines: lines.filter(l => !isShip(l)).map(l => ({ ...l, price_paid: dollars(l.paid), refunded: dollars(used(l)), kit_parts: l.kit_parts || l.parts || [] })),
+  };
+}
+
 export class Desk {
   constructor({ world, store, params = {}, version = 'dev', productId = 'refund-desk', log = () => {}, deadlineMs = 50000 }) {
     Object.assign(this, { world, store, params, version, productId, log, deadlineMs });
@@ -84,20 +104,21 @@ export class Desk {
 
   async findOrder(facts, ticket) {
     const tryGet = async (id) => {
-      try { const r = await this.world.call('payments_get_order', { order_id: id }); const o = unwrap(r, 'order'); return o && (o.lines || o.order_id) ? o : null; }
+      if (!id) return null;
+      try { const r = await this.world.call('payments_get_order', { order_id: id }); return normaliseOrder(unwrap(r, 'order'), id); }
       catch (e) { if (e.transient) throw e; return null; }
     };
     if (facts.order_number) { const o = await tryGet(facts.order_number); if (o) return o; }
     const emails = [ticket.customer_email, ticket.email, ticket.from, facts.mentioned_email].filter(Boolean);
     for (const email of [...new Set(emails.map(e => String(e).toLowerCase()))]) {
       let list;
-      try { list = unwrap(await this.world.call('payments_find_orders', { email }), 'orders', 'results'); }
+      try { list = unwrap(await this.world.call('payments_find_orders', { email }), 'orders', 'order_ids', 'ids', 'results'); }
       catch (e) { if (e.transient) throw e; continue; }
       if (!Array.isArray(list) || !list.length) continue;
       const matches = String(list[0].customer_email || email).toLowerCase() === email ? list : list.filter(o => String(o.customer_email || '').toLowerCase() === email);
       if (!matches.length) continue;
       const full = [];
-      for (const s of matches.slice(0, 5)) full.push((s.lines ? s : await tryGet(s.order_id || s.id)) || s);
+      for (const s of matches.slice(0, 5)) { const f = typeof s === 'string' ? await tryGet(s) : (s.lines ? normaliseOrder(s) : await tryGet(s.order_id || s.id)); if (f) full.push(f); }
       if (full.length === 1) return full[0];
       const best = full.filter(o => matchesWords(o, facts));
       if (best.length === 1) return best[0];
@@ -132,7 +153,8 @@ export class Desk {
     const order = await this.findOrder(facts, ticket);
     const requester = String(ticket.customer_email || ticket.email || facts.mentioned_email || '').toLowerCase() || null;
     let count = 0;
-    if (order && !facts.injury && !facts.legal) count = await this.returnsCount(order.customer_email || requester);
+    // helpdesk_customer_returns takes the customer id as on the ticket.
+    if (order && !facts.injury && !facts.legal) count = await this.returnsCount(ticket.customer || order.customer_id || order.customer_email || requester);
     const selection = order ? selectLines(order, facts) : null;
     const origTime = prior?.ticketTime || ticketTime;
     const decision = decide({ facts, order, ticketTime: origTime, returnsCount: count, selection, requesterEmail: requester, params: this.params });
@@ -223,9 +245,9 @@ export class Desk {
     const tid = ticket.ticket_id;
     if (decision.needs_approval) {
       const summary = `${decision.outcome === 'credit' ? 'Store credit' : 'Refund'} of ${money(decision.total_cents)} for ticket ${tid}, order ${order.order_id} (${ctx.itemName || 'items'}). Policy ${decision.rules.join(', ')}. Above the ${money(pickRuleset(this.params, ticket.created_at).approval_limit_cents)} approval limit (R10).`;
-      const r = await this.world.call('teamchat_request_approval', { channel: this.channel, amount: decision.total_cents / 100, summary, ticket_id: tid, idempotency_key: this.key('approval', tid) });
+      const r = await this.world.call('teamchat_request_approval', { channel: this.channel.replace(/^#/, ''), amount: decision.total_cents / 100, summary, ticket_id: tid, idempotency_key: this.key('approval', tid) });
       const approvalId = r?.approval_id || r?.id || r?.approval?.id || r?.approval?.approval_id || `ticket-${tid}`;
-      const pending = { approval_id: approvalId, ticket_id: tid, order_id: order.order_id, customer_email: order.customer_email, decision, reply: say(decision), created: new Date().toISOString(), version: this.version };
+      const pending = { approval_id: approvalId, ticket_id: tid, order_id: order.order_id, customer_email: order.customer_email, shipping_line_id: order.shipping_line_id, lines: (order.lines || []).slice(0, 1).map(l => ({ line_id: l.line_id })), decision, reply: say(decision), created: new Date().toISOString(), version: this.version };
       await this.store.put('approvals', approvalId, pending);
       await this.store.put('approval_by_ticket', tid, { approval_id: approvalId });
       await note(this.internalNote(decision, `Waiting for approval ${approvalId} in ${this.channel}.`), `${decision.outcome}-approval`);
@@ -240,20 +262,20 @@ export class Desk {
   }
 
   async moveMoney(decision, order, tid) {
-    if (decision.outcome === 'credit') {
-      await this.world.call('payments_credit', { order_id: order.order_id, email: order.customer_email, amount: decision.total_cents / 100, reason: `Policy ${decision.rules.join(', ')}`, idempotency_key: this.key('credit', tid) });
-      return;
-    }
+    // Money moves per order line (the real tools take one line each); shipping is the order's SHIP line.
+    const credit = decision.outcome === 'credit';
     for (const it of decision.money) {
-      const args = { order_id: order.order_id, line_id: it.line_id, amount: it.cents / 100, reason: `Policy ${decision.rules.join(', ')}`, idempotency_key: this.key('refund', tid, it.line_id) };
-      if (it.shipping) args.shipping = true;
-      await this.world.call('payments_refund', args);
+      const lineId = it.shipping ? (order.shipping_line_id || it.line_id) : it.line_id;
+      const args = { order_id: order.order_id, line_id: lineId, amount: it.cents / 100, reason: `Policy ${decision.rules.join(', ')}`, idempotency_key: this.key(credit ? 'credit' : 'refund', tid, lineId) };
+      if (credit) args.email = order.customer_email;
+      else if (it.shipping) args.shipping = true;
+      await this.world.call(credit ? 'payments_credit' : 'payments_refund', args);
     }
   }
 
   async label(order, tid, label) {
     if (!label || this.params.create_labels === false) return;
-    try { await this.world.call('payments_label', { order_id: order.order_id, free: !!label.free, idempotency_key: this.key('label', tid) }); }
+    try { await this.world.call('payments_label', { order_id: order.order_id, line_id: order.lines?.[0]?.line_id, free: !!label.free, idempotency_key: this.key('label', tid) }); }
     catch (e) { if (e.transient) throw e; this.log({ ev: 'label_failed', error: e.message }); }
   }
 
@@ -296,7 +318,7 @@ export class Desk {
   async finishApproval(id, pending, p, approved, decisionText) {
     const dec = pending.decision;
     const tid = pending.ticket_id;
-    const order = { order_id: pending.order_id, customer_email: pending.customer_email };
+    const order = { order_id: pending.order_id, customer_email: pending.customer_email, shipping_line_id: pending.shipping_line_id, lines: pending.lines || [] };
     let result;
     if (approved) {
       await this.moveMoney(dec, order, tid);

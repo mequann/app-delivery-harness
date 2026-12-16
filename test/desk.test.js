@@ -8,7 +8,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { readTicket, selectLines } from '../kits/refund-desk/app/reader.js';
 import { reply } from '../kits/refund-desk/app/replies.js';
-import { Desk } from '../kits/refund-desk/app/desk.js';
+import { Desk, normaliseOrder } from '../kits/refund-desk/app/desk.js';
+import { decide } from '../kits/refund-desk/app/policy.js';
+import { unwrapEnvelope, mapArgs } from '../kits/runtime/lib/world.js';
 import { Store } from '../kits/runtime/lib/store.js';
 import { WorldClient } from '../kits/runtime/lib/world.js';
 import { renderParams } from '../src/factory/mold.js';
@@ -75,6 +77,35 @@ test('desk: the order_id from ticket.created is kept when the help desk ticket h
   assert.equal(t.order_id, 'HT-1001');
   assert.equal(readTicket(t).order_number, 'HT-1001');
   assert.equal((await desk.getTicket({ payload: { ticket_id: 'TK-1', order_id: '' } })).order_id, undefined);
+});
+
+test('world: the Sim Hours envelope is unwrapped; ok:false becomes an error; "in cents" tools get cents', () => {
+  const ticket = { id: 'TK-101', order_id: 'HO-101', text: 'too big' };
+  assert.deepEqual(unwrapEnvelope({ ok: true, data: { status: 'ok', replayed: false, response: { ticket }, tool: 'helpdesk_get_ticket' }, error: null, grade: null }), { ticket });
+  assert.deepEqual(unwrapEnvelope({ ok: true, data: { persona_id: 'rosa', reply: 'R10 ...' }, error: null, grade: null }), { persona_id: 'rosa', reply: 'R10 ...' });
+  assert.deepEqual(unwrapEnvelope({ ok: false, data: null, error: { code: 'exceeds_remaining' }, grade: null }), { __error: { code: 'exceeds_remaining' } });
+  assert.deepEqual(unwrapEnvelope({ ticket }), { ticket }, 'no envelope: unchanged');
+  const schema = { properties: { amount: { type: 'integer' }, line_id: { type: 'string' } } };
+  assert.equal(mapArgs(schema, { amount: 49.5, line_id: 'L1' }, { centsTool: true }).amount, 4950);
+});
+
+test('desk: a real Sim Hours order (cents, SHIP line, delivered_on) becomes the policy shape and decides a refund', () => {
+  const raw = { customer: 'cust-101', email: 'a@x.com', delivered_on: '2026-12-08', gift: false, dispute_open: false, lines: [
+    { line_id: 'L1', sku: 'JKT-RAIN', name: 'Rain jacket', paid: 18000, list_price: 18000, final_sale: false, refunded: 0, credited: 0, remaining: 18000 },
+    { line_id: 'L2', sku: 'SHIP', name: 'Shipping', paid: 800, refunded: 0, credited: 0, remaining: 800 }] };
+  const o = normaliseOrder(raw, 'HO-101');
+  assert.equal(o.order_id, 'HO-101');
+  assert.equal(o.customer_email, 'a@x.com');
+  assert.equal(o.delivered_at, '2026-12-08');
+  assert.equal(o.lines.length, 1);
+  assert.equal(o.lines[0].price_paid, 180);
+  assert.equal(o.shipping_fee, 8);
+  assert.equal(o.shipping_line_id, 'L2');
+  assert.equal(normaliseOrder({ ...raw, lines: [{ ...raw.lines[0], refunded: 5000, remaining: 13000 }] }).lines[0].refunded, 50);
+  const facts = readTicket({ text: 'Hi, the rain jacket from order HO-101 is too big. The tags are still on. I would like my money back please.', order_id: 'HO-101' });
+  const d = decide({ facts, order: o, ticketTime: '2026-12-14T08:20:00-05:00', returnsCount: 0, selection: selectLines(o, facts), requesterEmail: 'a@x.com', params });
+  assert.equal(d.outcome, 'refund', JSON.stringify(d).slice(0, 300));
+  assert.ok(d.total_cents > 0);
 });
 
 test('replies: name the clause, use the first name, sign, and show the decided amount only', () => {

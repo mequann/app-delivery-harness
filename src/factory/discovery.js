@@ -29,6 +29,7 @@ export const BY_ROLE = [
     ['missing', 'What happens when something comes back incomplete or missing parts?'],
     ['gifts', 'How are gifts handled?'],
     ['identification', 'How do we identify the customer and their order, and what if we cannot?'],
+    ['late', 'A return asked for after the return window: until which day after delivery do we still accept it, and what do we offer then (refund, store credit, exchange)?'],
     ['kits', 'How are kits, bundles or sets handled when only part comes back?'],
   ]],
   [/\bIT\b|tech|engineer|system|platform|ops/i, [
