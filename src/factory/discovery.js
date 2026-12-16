@@ -40,9 +40,21 @@ export const BY_ROLE = [
   ]],
 ];
 
+// The first array of person-like objects anywhere in view (people may sit under world, brief, ...).
+function findPeople(v, depth = 0) {
+  if (!v || typeof v !== 'object' || depth > 5) return [];
+  for (const k of ['people', 'personas', 'persons', 'contacts']) {
+    const l = v[k]; const arr = Array.isArray(l) ? l : (l && typeof l === 'object' ? Object.values(l) : null);
+    if (arr?.length) return arr;
+  }
+  if (Array.isArray(v) && v.length && v.every(x => x && typeof x === 'object' && (x.persona_id || (x.name && (x.role || x.title))))) return v;
+  for (const x of Object.values(v)) { const r = findPeople(x, depth + 1); if (r.length) return r; }
+  return [];
+}
+
 export function normalisePeople(view) {
-  const list = view?.people || view?.personas || view?.persons || view?.contacts || [];
-  return (Array.isArray(list) ? list : Object.values(list)).map(p => ({
+  const list = findPeople(view);
+  return list.map(p => ({
     id: p.persona_id || p.id || p.handle || p.name,
     name: p.name || p.display_name || p.persona_id || p.id,
     role: p.role || p.title || p.description || '',
@@ -70,6 +82,7 @@ export async function discover({ world, order, productId, gateway, recordsDir, l
     try { if (await world.has(name)) { brief = await world.call(name, {}); break; } } catch (e) { log({ ev: 'brief_failed', error: e.message }); }
   }
   const people = normalisePeople(view);
+  if (!people.length) log({ ev: 'no_people_in_view', keys: Object.keys(view || {}), sample: JSON.stringify(view).slice(0, 600) });
   const qa = [];
   const ask = async (persona, question, purpose, by = 'template') => {
     if (qa.length >= 60) return null;

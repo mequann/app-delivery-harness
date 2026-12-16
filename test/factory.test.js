@@ -29,6 +29,8 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'trp2-fac-'));
 test('discovery: people are read from several view shapes; a list with no ids is dropped', () => {
   assert.deepEqual(normalisePeople({ people: [{ persona_id: 'rosa', name: 'Rosa', role: 'Head' }] }), [{ id: 'rosa', name: 'Rosa', role: 'Head' }]);
   assert.deepEqual(normalisePeople({ personas: { a: { id: 'a', display_name: 'A', title: 'IT' } } }), [{ id: 'a', name: 'A', role: 'IT' }]);
+  assert.deepEqual(normalisePeople({ world: { brief: 'x', people: [{ persona_id: 'sam', name: 'Sam Okoro', role: 'IT' }] } }), [{ id: 'sam', name: 'Sam Okoro', role: 'IT' }], 'nested people are found');
+  assert.deepEqual(normalisePeople({ text: 'no json' }), []);
   assert.deepEqual(normalisePeople({ people: [{ role: 'nobody' }] }), []);
   assert.deepEqual(normalisePeople(undefined), []);
 });
@@ -164,6 +166,16 @@ test('orders: the same order_id twice, even at once, is one order and starts onc
   assert.deepEqual(later, acks[0], 'the same order_id later gives exactly the first answer');
   assert.match(acks[0].product_id, /^halden-trail-[0-9a-f]{6}$/);
   assert.deepEqual(await o.status('A'), { state: 'queued', note: 'queued' }, 'no null fields');
+});
+
+test('orders: the same order_id from a new run is a new order (Sim Hours reuses order ids)', async () => {
+  const o = orders();
+  const a1 = await o.submit(newOrder('halden-order-1', 'run-1'));
+  const a2 = await o.submit(newOrder('halden-order-1', 'run-2'));
+  await new Promise(r => setImmediate(r));
+  assert.deepEqual(o.started, ['halden-order-1', 'halden-order-1']);
+  assert.notEqual(a2.product_id, a1.product_id);
+  assert.deepEqual(await o.submit(newOrder('halden-order-1', 'run-2')), a2, 'a resend within the run is still one order');
 });
 
 test('orders: a change is accepted (its failure shows in order_status); an unknown kind and a missing order_id are refused', async () => {

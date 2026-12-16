@@ -68,6 +68,15 @@ test('reader: kit part selection honours "keeping the pot"', () => {
 
 // ---------- replies ----------
 
+test('desk: the order_id from ticket.created is kept when the help desk ticket has none', async () => {
+  const world = { call: async () => ({ ticket: { id: 'TK-1', body: 'Please refund the tent.' } }) };
+  const desk = new Desk({ world, store: new Store(tmp()), params });
+  const t = await desk.getTicket({ payload: { ticket_id: 'TK-1', order_id: 'HT-1001' } });
+  assert.equal(t.order_id, 'HT-1001');
+  assert.equal(readTicket(t).order_number, 'HT-1001');
+  assert.equal((await desk.getTicket({ payload: { ticket_id: 'TK-1', order_id: '' } })).order_id, undefined);
+});
+
 test('replies: name the clause, use the first name, sign, and show the decided amount only', () => {
   const r = reply({ outcome: 'refund', total_cents: 17200, rules: ['R1', 'R5'], label: { free: false, fee_cents: 800 } }, { name: 'Ana Ruiz', signature: 'Halden Trail Support', itemName: 'your Ridgeline rain jacket' });
   assert.match(r, /^Hi Ana,/);

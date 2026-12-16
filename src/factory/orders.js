@@ -32,7 +32,8 @@ export class Orders {
     const orderId = o.order_id;
     if (!orderId) return { accepted: false, message: 'order_id is required' };
     const prior = await this.store.get('orders', orderId);
-    if (prior) return prior.ack;
+    // Sim Hours reuses order ids (halden-order-1) in every run: the same id from another run is a new order.
+    if (prior && (!o.run_id || prior.order?.run_id === o.run_id)) return prior.ack;
     const kind = o.kind || 'new_product';
     let productId = o.product_id;
     if (kind === 'change') {
@@ -43,7 +44,8 @@ export class Orders {
       return { accepted: false, message: `unknown kind ${kind}` };
     }
     const ack = { accepted: true, ...(productId ? { product_id: productId } : {}), message: kind === 'change' ? 'Change accepted; building, checking and switching it in while traffic continues.' : 'Order accepted; discovery starts now.' };
-    const won = await this.store.claim('orders', orderId, { order: { ...o, product_id: productId, kind }, ack, state: 'queued', stage: null, note: 'queued', release: null, received_at: nowIso() });
+    const rec = { order: { ...o, product_id: productId, kind }, ack, state: 'queued', stage: null, note: 'queued', release: null, received_at: nowIso() };
+    const won = prior ? !!(await this.store.put('orders', orderId, rec)) : await this.store.claim('orders', orderId, rec);
     if (!won) return (await this.store.get('orders', orderId)).ack;
     setImmediate(() => this.start(orderId));
     return ack;

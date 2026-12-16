@@ -77,6 +77,8 @@ export class Desk {
     }
     if (!t) return null;
     t.ticket_id = t.ticket_id || t.id || id;
+    // ticket.created carries the order_id the customer gave; the help desk ticket may not.
+    if (p.order_id && !t.order_id) t.order_id = p.order_id;
     return t;
   }
 
