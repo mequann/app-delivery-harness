@@ -108,6 +108,22 @@ test('desk: a real Sim Hours order (cents, SHIP line, delivered_on) becomes the 
   assert.ok(d.total_cents > 0);
 });
 
+test('desk: lines keyed by id, as Sim Hours really sends them (HO-104, HO-109 from a run)', () => {
+  const ho104 = { customer: 'cust-104', delivered_on: '2026-12-10', dispute_open: false, email: 'e@x.com', gift: false, id: 'HO-104', lines: {
+    L1: { credited: 0, final_sale: false, line_id: 'L1', list_price: 4500, name: 'Headlamp', paid: 4500, parts: [], qty: 1, refunded: 0, remaining: 4500, sku: 'headlamp' },
+    SHIP: { credited: 0, final_sale: false, line_id: 'SHIP', list_price: 695, name: 'Shipping', paid: 695, parts: [], qty: 1, refunded: 0, remaining: 695, sku: 'shipping' } } };
+  const o = normaliseOrder(ho104, 'HO-104');
+  assert.equal(o.order_id, 'HO-104');
+  assert.deepEqual(o.lines.map(l => [l.line_id, l.price_paid]), [['L1', 45]]);
+  assert.equal(o.shipping_fee, 6.95);
+  assert.equal(o.shipping_line_id, 'SHIP');
+  const ho109 = { customer: 'cust-109', delivered_on: '2026-12-02', dispute_open: false, email: 'e@x.com', gift: false, id: 'HO-109', lines: {
+    L1: { credited: 0, final_sale: false, line_id: 'L1', list_price: 14000, name: 'Cook kit', paid: 12000, parts: [{ list_price: 8000, name: 'Pot', part_id: 'pot' }, { list_price: 6000, name: 'Pan', part_id: 'pan' }], qty: 1, refunded: 0, remaining: 12000, sku: 'cook-kit' } } };
+  const k = normaliseOrder(ho109);
+  assert.equal(k.lines[0].price_paid, 120);
+  assert.equal(k.lines[0].kit_parts.length, 2);
+});
+
 test('replies: name the clause, use the first name, sign, and show the decided amount only', () => {
   const r = reply({ outcome: 'refund', total_cents: 17200, rules: ['R1', 'R5'], label: { free: false, fee_cents: 800 } }, { name: 'Ana Ruiz', signature: 'Halden Trail Support', itemName: 'your Ridgeline rain jacket' });
   assert.match(r, /^Hi Ana,/);

@@ -73,7 +73,7 @@ export function buildTools(world) {
   T.helpdesk_customer_returns = { schema: S_({ email: str, days: int }, ['email']), fn: (a, ctx) => ({ email: a.email, days: a.days || 90, count: svc(ctx).returns[String(a.email).toLowerCase()] || 0 }) };
 
   T.payments_get_order = { schema: S_({ order_id: str }, ['order_id']), fn: (a, ctx) => ({ order: order(svc(ctx), a.order_id) }) };
-  T.payments_find_orders = { schema: S_({ email: str }, ['email']), fn: (a, ctx) => ({ orders: Object.values(svc(ctx).orders).filter(o => o.customer_email.toLowerCase() === String(a.email).toLowerCase()).map(o => ({ order_id: o.order_id, customer_email: o.customer_email, delivered_at: o.delivered_at })) }) };
+  T.payments_find_orders = { schema: S_({ query: str }, ['query']), fn: (a, ctx) => ({ orders: Object.values(svc(ctx).orders).filter(o => o.customer_email.toLowerCase() === String(a.query).toLowerCase()).map(o => ({ order_id: o.order_id, customer_email: o.customer_email, delivered_at: o.delivered_at })) }) };
   T.payments_refund = {
     schema: S_({ order_id: str, line_id: str, amount: num, reason: str, idempotency_key: str }, ['order_id', 'line_id', 'amount', 'idempotency_key']),
     fn: (a, ctx) => idem(ctx, 'payments_refund', a, () => {
@@ -97,8 +97,9 @@ export function buildTools(world) {
   T.payments_replacement = { schema: S_({ order_id: str, line_id: str, idempotency_key: str }, ['order_id', 'line_id', 'idempotency_key']), fn: (a, ctx) => idem(ctx, 'payments_replacement', a, () => { const c = svc(ctx); const out = c.outOfStock.has(`${a.order_id}:${a.line_id}`); if (!out) c.replacements.push(a); return out ? { ok: false, status: 'out_of_stock' } : { ok: true, status: 'created' }; }) };
   T.payments_label = { schema: S_({ order_id: str, free: bool, idempotency_key: str }, ['order_id', 'idempotency_key']), fn: (a, ctx) => idem(ctx, 'payments_label', a, () => { svc(ctx).labels.push(a); return { ok: true, fee: a.free ? 0 : 8 }; }) };
   T.teamchat_request_approval = {
-    schema: S_({ channel: str, amount: num, summary: str, ticket_id: str, idempotency_key: str }, ['channel', 'amount', 'summary', 'idempotency_key']),
-    fn: (a, ctx) => idem(ctx, 'teamchat_request_approval', a, () => { const c = svc(ctx); const rec = { approval_id: `ap_${c.approvals.length + 1}`, ...a, at: world.virtualNow }; c.approvals.push(rec); world.emit('approval_requested', { ...rec, copy: ctx.kind }); return { approval_id: rec.approval_id }; }),
+    // As the real Halden Trail team chat: reason, subject = the ticket or order id.
+    schema: S_({ channel: str, amount: num, reason: str, subject: str, idempotency_key: str }, ['channel', 'amount', 'reason', 'subject', 'idempotency_key']),
+    fn: (a, ctx) => idem(ctx, 'teamchat_request_approval', a, () => { const c = svc(ctx); const rec = { approval_id: `ap_${c.approvals.length + 1}`, ...a, ticket_id: a.subject, summary: a.reason, at: world.virtualNow }; c.approvals.push(rec); world.emit('approval_requested', { ...rec, copy: ctx.kind }); return { approval_id: rec.approval_id }; }),
   };
   T.teamchat_post = { schema: S_({ channel: str, text: str, idempotency_key: str }, ['channel', 'text', 'idempotency_key']), fn: (a, ctx) => idem(ctx, 'teamchat_post', a, () => { svc(ctx).posts.push(a); return { ok: true }; }) };
   for (const [name, t] of Object.entries(T)) t.name = name;
