@@ -146,14 +146,21 @@ export class Orders {
     for (let attempt = 1; attempt <= maxTries + 1; attempt++) {
       if (attempt > maxTries) { route = R.implement.fallback; feedback = null; }
       await this.set(id, { state: 'building', stage: 'implement', note: `${route.harness} attempt ${attempt}` });
-      await this.stage(o, 'implement', route, async (m) => {
+      // A model can return a broken app (no server.js, bad JSON). That is one failed
+      // attempt, not a failed order: retry with the error as feedback, then fall back.
+      try { await this.stage(o, 'implement', route, async (m) => {
         if (route.harness === 'kit-render') await renderKit({ kit: 'refund-desk', root: this.cfg.root, repoDir: repo.dir, mold, version });
         else if (route.harness === 'agent-runtime') { await renderKit({ kit: 'agent-runtime', root: this.cfg.root, repoDir: repo.dir, mold, version }); }
         else await codegen({ gateway, model: route.model, mold, tools, repoDir: repo.dir, feedback, meter: m });
         await writeJson(path.join(repo.dir, 'mold.json'), mold);
         commit = await repo.commit({ title: `Implement ${version} with ${route.harness}${attempt > 1 ? ` (attempt ${attempt})` : ''}`, issue, runId: o.run_id, ledgerId: m.id, stage: 'implement' });
         m.set({ commit, issue, notes: `attempt ${attempt}` });
-      });
+      }); } catch (e) {
+        if (route.harness !== 'builtin-codegen' || e instanceof KilledError) throw e;
+        this.log({ ev: 'codegen_attempt_failed', order_id: id, attempt, error: String(e.message).slice(0, 300) });
+        feedback = `Your last answer could not be used: ${String(e.message).slice(0, 300)}. Return the complete app, including app/server.js.`;
+        continue;
+      }
       const candDir = path.join(productDir, 'releases', `${version}-candidate`);
       await repo.exportTo(candDir);
       await this.set(id, { state: 'testing', stage: 'evaluate', note: 'examiner checks running' });

@@ -61,6 +61,7 @@ The entrypoint serves the front door on `$PORT`, takes models only from `SIMHOUR
 ```bash
 npm test          # 83 tests (test/*.test.js): policy, reader and replies, the desk against a local world, discovery, mold, change orders, orders, repo, gate, front door over HTTP, traffic channel, deployer, runtime
 npm run sim       # plays Sim Hours end to end against a fake Halden Trail world (temp folder, nothing written here)
+npm run sim:friday  # Friday rehearsal: an unknown client, built by a model if MODEL_API_KEY (and MODEL_ANTHROPIC_BASE_URL or MODEL_OPENAI_BASE_URL) is set; see sim/friday-check.js
 npm run mutation  # plants 16 bugs in the refund desk and records which checks catch them (checks/mutation/RECORD.md)
 HARNESS_URL=http://127.0.0.1:8080/mcp HARNESS_SECRET=... npm run sim   # same simulation against a running harness or container
 ```
