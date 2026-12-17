@@ -17,6 +17,7 @@ import { Gate } from '../src/factory/gate.js';
 import { Store } from '../kits/runtime/lib/store.js';
 import { WorldClient } from '../kits/runtime/lib/world.js';
 import { DEFAULT_RULESET } from '../kits/refund-desk/app/policy.js';
+import { isOutOfStock } from '../kits/refund-desk/app/desk.js';
 import { startFakeWorld } from '../sim/fake-world.js';
 import { HaldenWorld } from '../sim/world-model.js';
 import * as S from '../sim/halden-scenario.js';
@@ -231,6 +232,26 @@ test('repo: issues are numbered, closed in place, and every commit names its iss
   for (const l of ['Issue: #1', 'Run: run-9', 'Stage: analyse', 'Ledger: L1']) assert.ok(msg.includes(l), l);
   assert.equal(await r.git('log', '-1', '--format=%an'), 'bot');
   assert.match(sha, /^[0-9a-f]{40}$/);
+});
+
+test('repo: a product folder inside another git repo gets its own repo, and Windows remote paths keep their drive letter', async () => {
+  const dir = tmp();
+  execFileSync('git', ['init', '-q', dir]); // stands in for the harness's own clone
+  const inner = path.join(dir, 'data', 'products', 'p1');
+  const r = new ProductRepo({ dir: inner, productId: 'p1', author: { name: 'bot', email: 'bot@x.local' } });
+  await r.init();
+  assert.equal(fs.realpathSync(await r.git('rev-parse', '--show-toplevel')), fs.realpathSync(inner));
+  await r.commit({ title: 't', issue: 1, runId: 'r', ledgerId: 'L', stage: 's' });
+  assert.throws(() => execFileSync('git', ['-C', dir, 'rev-parse', 'HEAD'], { stdio: 'pipe' })); // nothing landed in the outer repo
+  const mk = (remote) => new ProductRepo({ dir: '/x', productId: 'p1', author: { name: 'b', email: 'b@x' }, remote });
+  assert.equal(mk('C:\\repos\\fixed.git').publicUrl(), 'C:\\repos\\fixed.git');
+});
+
+test('replacement: only a real out-of-stock answer counts, not a key name or a negation', () => {
+  for (const r of [{ ok: false, status: 'out_of_stock' }, { out_of_stock: true }, { in_stock: false }, { error: 'payments_replacement: item is out of stock' }, { text: 'Out of stock' }, { status: 'unavailable' }])
+    assert.equal(isOutOfStock(r), true, JSON.stringify(r));
+  for (const r of [null, {}, { ok: true, status: 'created' }, { replacement_id: 'rp_1', out_of_stock: false }, { status: 'shipped', note: 'was out of stock last week' }, { message: 'Replacement sent; the item is not out of stock' }, { in_stock: true, message: 'out of stock elsewhere' }, { ok: true, text: 'out of stock in blue, sent green' }])
+    assert.equal(isOutOfStock(r), false, JSON.stringify(r));
 });
 
 test('repo: remote addresses, credentials kept out of the public address, push to a real remote, export without .git', async () => {

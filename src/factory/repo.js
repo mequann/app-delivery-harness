@@ -21,7 +21,9 @@ export class ProductRepo {
 
   async init() {
     await fs.mkdir(this.dir, { recursive: true });
-    try { await this.git('rev-parse', '--git-dir'); return; } catch {}
+    // Reuse a repository only if it is this folder's own. A product folder inside
+    // the harness's clone (./data is) would otherwise commit into the harness repo.
+    try { if (await sameDir(await this.git('rev-parse', '--show-toplevel'), this.dir)) return; } catch {}
     await this.git('init', '-q', '-b', 'main');
     await this.git('config', 'user.name', this.author.name);
     await this.git('config', 'user.email', this.author.email);
@@ -39,6 +41,7 @@ export class ProductRepo {
   publicUrl() {
     const u = this.remoteUrl();
     if (!u) return `file://${this.dir}`;
+    if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(u)) return u; // a plain path, such as C:\repos\x.git on Windows
     try { const x = new URL(u); x.username = ''; x.password = ''; return x.toString().replace(/\.git$/, ''); } catch { return u; }
   }
 
@@ -102,4 +105,10 @@ export class ProductRepo {
     await fs.rm(dest, { recursive: true, force: true });
     await fs.cp(this.dir, dest, { recursive: true, filter: (src) => !src.split(path.sep).includes('.git') && !src.endsWith(`${path.sep}node_modules`) });
   }
+}
+
+async function sameDir(a, b) {
+  const real = async (p) => { try { return await fs.realpath(p); } catch { return path.resolve(p); } };
+  const [x, y] = [await real(a), await real(b)];
+  return process.platform === 'win32' ? x.toLowerCase() === y.toLowerCase() : x === y;
 }

@@ -219,7 +219,9 @@ export class Desk {
       case 'replacement': {
         let out = false;
         for (const lid of decision.replacement.line_ids) {
-          const r = await W.call('payments_replacement', { order_id: order.order_id, line_id: lid, idempotency_key: this.key('replacement', tid, lid) });
+          let r;
+          try { r = await W.call('payments_replacement', { order_id: order.order_id, line_id: lid, idempotency_key: this.key('replacement', tid, lid) }); }
+          catch (e) { if (!e.transient && isOutOfStock({ error: e.message })) r = { out_of_stock: true }; else throw e; }
           if (isOutOfStock(r)) out = true;
         }
         if (!out) {
@@ -340,10 +342,20 @@ export class Desk {
   }
 }
 
-function isOutOfStock(r) {
-  if (!r) return false;
-  if (r.out_of_stock === true || r.in_stock === false || r.available === false) return true;
-  return /out[ _-]?of[ _-]?stock|unavailable|no stock/i.test(JSON.stringify(r));
+/**
+ * Did payments_replacement say the item is out of stock? Exported for tests.
+ * Structured fields decide first (out_of_stock: false or ok: true means a
+ * replacement went out). Text is read only in values, never key names, and a
+ * negated phrase ("not out of stock") does not count.
+ */
+export function isOutOfStock(r) {
+  if (!r || typeof r !== 'object') return false;
+  if (r.out_of_stock === true || r.in_stock === false || r.available === false || r.stock === 0) return true;
+  if (r.out_of_stock === false || r.in_stock === true || r.available === true) return false;
+  if (/^(out[ _-]?of[ _-]?stock|unavailable|no[ _-]?stock|backordered)$/i.test(String(r.status ?? r.state ?? '').trim())) return true;
+  if (r.ok === true || /^(ok|created|shipped|sent|success|succeeded|done|queued|pending)$/i.test(String(r.status ?? '').trim())) return false;
+  const said = [r.status, r.state, r.result, r.error, r.__error, r.reason, r.message, r.text, r.detail].filter(v => typeof v === 'string').join(' | ');
+  return /(?<!\bnot\s)(?<!\bisn't\s)\b(out[ _-]?of[ _-]?stock|no stock|none in stock)\b/i.test(said);
 }
 
 function matchesWords(order, facts) {
