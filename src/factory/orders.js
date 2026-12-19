@@ -136,11 +136,11 @@ export class Orders {
     await this.releaseAndSwitch(o, { mold, repo, version, built, productDir, first: true });
   }
 
-  async buildAndGate(o, { mold, repo, version, issue, world, gateway, productDir }) {
+  async buildAndGate(o, { mold, repo, version, issue, world, gateway, productDir, routeOverride = null }) {
     const id = o.order_id;
     const R = this.routing.stages;
     const kind = mold.kind;
-    let route = kind === 'refund-desk' ? R.implement['refund-desk'] : R.implement.custom;
+    let route = routeOverride || (kind === 'refund-desk' ? R.implement['refund-desk'] : R.implement.custom);
     if (route.harness === 'builtin-coder' && !gateway.available()) route = R.implement.fallback;
     let tools = [];
     try { tools = await world.tools(); } catch {}
@@ -211,7 +211,7 @@ export class Orders {
     });
     const push = await repo.push();
     const release = { product_id: o.product_id, version, repo_url: repo.publicUrl(), commit_sha: built.commit, ...(this.cfg.publicUrl ? { webhook_url: `${this.cfg.publicUrl}/hooks/${o.product_id}` } : {}), ...(process.env.HARNESS_IMAGE_DIGEST ? { image_digest: process.env.HARNESS_IMAGE_DIGEST } : {}), notes: `${built.harness}; gate ${built.gate.total - built.gate.failed}/${built.gate.total} checks passed (money checks x${built.gate.repeats || 1}); mold v${mold.version}${push.pushed ? '' : `; not pushed: ${push.reason}`}` };
-    await this.store.put('products', o.product_id, { product_id: o.product_id, client_name: o.client_name || prodRec?.client_name, kind: mold.kind, run_id: o.run_id || prodRec?.run_id, mold_version: mold.version, live_version: version, env, world: o.world, model_gateway: o.model_gateway || prodRec?.model_gateway, repo_dir: repo.dir, orders: [...(prodRec?.orders || []), o.order_id] });
+    await this.store.put('products', o.product_id, { product_id: o.product_id, client_name: o.client_name || prodRec?.client_name, kind: mold.kind, harness: built.harness, run_id: o.run_id || prodRec?.run_id, mold_version: mold.version, live_version: version, env, world: o.world, model_gateway: o.model_gateway || prodRec?.model_gateway, repo_dir: repo.dir, orders: [...(prodRec?.orders || []), o.order_id] });
     await appendJsonl(path.join(this.cfg.recordsDir, 'releases.jsonl'), { ...release, order_id: id, run_id: o.run_id, kind: first ? 'new_product' : 'change', time: nowIso(), virtual_now: o.virtual_now, gate: { pass: built.gate.pass, total: built.gate.total, failed: built.gate.failed }, pushed: push.pushed });
     if (first) await world.call('mark_build_complete', { order_id: id, release });
     else await world.call('report_change_live', { order_id: id, version, commit_sha: built.commit });
@@ -242,7 +242,10 @@ export class Orders {
     });
     const n = Number(String(prod.live_version).replace(/^v/, '')) + 1;
     const version = `v${n}`;
-    const built = await this.buildAndGate(o, { mold, repo, version, issue: issue.number, world, gateway, productDir });
+    // The agent-runtime app reads the rules in force from its mold at run time, so a change to it needs only the new
+    // mold: re-render it (minutes) instead of a coding run (tens of minutes, while the old rules keep serving).
+    const routeOverride = prod.harness === 'agent-runtime' ? this.routing.stages.implement.fallback : null;
+    const built = await this.buildAndGate(o, { mold, repo, version, issue: issue.number, world, gateway, productDir, routeOverride });
     await repo.closeIssue(issue.number, `released as ${version}`);
     await this.releaseAndSwitch(o, { mold, repo, version, built, productDir, first: false });
   }

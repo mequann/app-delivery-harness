@@ -73,6 +73,25 @@ async function listFiles(dir, base = dir) {
   return out;
 }
 
+/** A write cut off at the output limit: keep the whole lines it reached, so the next turn appends the rest instead of resending it all. */
+export function salvageCutOffWrite(text) {
+  const s = String(text || '');
+  const act = s.match(/"action"\s*:\s*"(write_file|append_file)"/);
+  const p = s.match(/"path"\s*:\s*"([^"\\]+)"/);
+  const c = s.match(/"content"\s*:\s*"/);
+  if (!act || !p || !c) return null;
+  const raw = s.slice(c.index + c[0].length);
+  let end = raw.length;
+  for (let i = 0; i < raw.length; i++) { if (raw[i] === '\\') i++; else if (raw[i] === '"') { end = i; break; } }
+  // Drop a half-written escape at the cut (a lone backslash or a short \uXXXX).
+  const body = raw.slice(0, end).replace(/\\u[0-9a-fA-F]{0,3}$/, '').replace(/(^|[^\\])((?:\\\\)*)\\$/, '$1$2');
+  let content;
+  try { content = JSON.parse(`"${body}"`); } catch { return null; }
+  const cut = content.lastIndexOf('\n');
+  if (cut < 0) return null;
+  return { action: act[1], path: p[1], content: content.slice(0, cut + 1) };
+}
+
 /** Start the app against the practice world and send one sample delivery per kind. */
 export async function smokeTest({ repoDir, root, mold, practice, timeoutMs = 30000 }) {
   const report = [];
@@ -161,7 +180,16 @@ export async function coder({ gateway, model, mold, tools, repoDir, root, practi
         if (!tested) { tested = await smokeTest({ repoDir, root, mold, practice }); }
         if (!tested.ok) { result = `Not finished: the tests fail.\n${tested.text}`; }
         else { notes = String(a.notes || ''); break; }
-      } else if (cutOff) result = 'Your reply was cut off at the output limit, so NOTHING was written. Write at most about 250 lines per turn: split the code into smaller files, or use write_file for the first part and append_file for the rest.';
+      } else if (cutOff) {
+        const part = salvageCutOffWrite(r.text), p = part && inApp(part.path);
+        if (p) {
+          await fs.mkdir(path.dirname(path.join(repoDir, p)), { recursive: true });
+          await (part.action === 'write_file' ? fs.writeFile : fs.appendFile)(path.join(repoDir, p), part.content);
+          const lines = part.content.split('\n'), last = lines.at(-2) ?? '';
+          result = `Your reply was cut off at the output limit. Kept its first ${lines.length - 1} complete lines (${part.action} ${p}); the file now ends with:\n${last}\nContinue ${p} from the next line with append_file, at most about 250 lines per turn.`;
+          tested = null;
+        } else result = 'Your reply was cut off at the output limit, so NOTHING was written. Write at most about 250 lines per turn: split the code into smaller files, or use write_file for the first part and append_file for the rest.';
+      }
       else result = 'Answer with ONE JSON object with an "action" as described.';
     } catch (e) { result = `error: ${e.message}`; }
     log({ ev: 'coder_step', step: steps, action: a.action || (cutOff ? 'cut_off' : undefined), path: a.path, ok: !/^(error|refused|FAILED|Not finished)/.test(result) });
