@@ -3,3 +3,7 @@ data/
 *.zip
 checks/records/
 .env
+
+# Private keys (GitHub App) and other secrets: never committed, copied into images or zipped.
+secrets/
+*.pem

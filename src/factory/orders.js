@@ -10,11 +10,11 @@ import path from 'node:path';
 import { WorldClient } from '../world/client.js';
 import { Gateway, KilledError } from '../models/gateway.js';
 import { discover } from './discovery.js';
-import { buildMold, classify } from './mold.js';
-import { parseChangeWithModel, applyChange } from './change.js';
+import { buildMold, classify, enrichMold } from './mold.js';
+import { parseChangeWithModel, parseChangeGeneric, applyChange } from './change.js';
 import { ProductRepo } from './repo.js';
 import { renderKit } from '../builders/kit-render.js';
-import { codegen } from '../builders/codegen.js';
+import { coder } from '../builders/coder.js';
 import { appendJsonl, slug, sha, nowIso, writeJson, readJson } from '../core/util.js';
 
 const TERMINAL = new Set(['live', 'failed']);
@@ -105,9 +105,12 @@ export class Orders {
     // ANALYSE: discovery and the mold
     let mold, issue1;
     await this.stage(o, 'analyse', R.analyse, async (m) => {
+      let tl = [];
+      try { tl = await world.tools(); } catch (e) { this.log({ ev: 'tools_failed', error: e.message }); }
       const disc = await discover({ world, order: o, productId: o.product_id, gateway, recordsDir: this.cfg.recordsDir, log: this.log, meter: m });
-      mold = buildMold({ productId: o.product_id, order: o, discovery: disc, kind: classify(o.request_text) });
-      try { const tl = await world.tools(); mold.services = tl.map(t => ({ tool: t.name, description: t.description || '' })); } catch {}
+      mold = buildMold({ productId: o.product_id, order: o, discovery: disc, kind: classify(o.request_text, tl.length ? tl.map(t => t.name) : null) });
+      mold = await enrichMold(mold, { gateway, discovery: disc, tools: tl, meter: m, model: R.analyse.mold_model || R.implement.custom.model });
+      mold.services = tl.map(t => ({ tool: t.name, description: t.description || '' }));
       issue1 = await repo.openIssue({ title: 'Discovery and mold v1', body: `Ask the client's people what the request leaves out and write the mold.\n\nRequest: ${o.request_text}`, runId: o.run_id, labels: ['analyse'] });
       await writeJson(path.join(repo.dir, 'mold.json'), mold);
       fs.mkdirSync(path.join(repo.dir, 'conversations'), { recursive: true });
@@ -138,22 +141,32 @@ export class Orders {
     const R = this.routing.stages;
     const kind = mold.kind;
     let route = kind === 'refund-desk' ? R.implement['refund-desk'] : R.implement.custom;
-    if (route.harness === 'builtin-codegen' && !gateway.available()) route = R.implement.fallback;
+    if (route.harness === 'builtin-coder' && !gateway.available()) route = R.implement.fallback;
     let tools = [];
     try { tools = await world.tools(); } catch {}
     let feedback = null, gateRec = null, commit = null;
-    const maxTries = route.harness === 'builtin-codegen' ? 3 : 1;
+    const maxTries = route.harness === 'builtin-coder' ? 3 : 1;
     for (let attempt = 1; attempt <= maxTries + 1; attempt++) {
       if (attempt > maxTries) { route = R.implement.fallback; feedback = null; }
       await this.set(id, { state: 'building', stage: 'implement', note: `${route.harness} attempt ${attempt}` });
-      await this.stage(o, 'implement', route, async (m) => {
+      try { await this.stage(o, 'implement', route, async (m) => {
         if (route.harness === 'kit-render') await renderKit({ kit: 'refund-desk', root: this.cfg.root, repoDir: repo.dir, mold, version });
         else if (route.harness === 'agent-runtime') { await renderKit({ kit: 'agent-runtime', root: this.cfg.root, repoDir: repo.dir, mold, version }); }
-        else await codegen({ gateway, model: route.model, mold, tools, repoDir: repo.dir, feedback, meter: m });
+        else {
+          const c = await coder({ gateway, model: route.model, mold, tools, repoDir: repo.dir, root: this.cfg.root, practice: { url: o.world.mcp_url, token: o.world.factory_token }, feedback, meter: m, log: (x) => this.log({ ...x, order_id: id }) });
+          m.set({ notes: `coder: ${c.steps} steps; ${c.notes.slice(0, 200)}` });
+        }
         await writeJson(path.join(repo.dir, 'mold.json'), mold);
         commit = await repo.commit({ title: `Implement ${version} with ${route.harness}${attempt > 1 ? ` (attempt ${attempt})` : ''}`, issue, runId: o.run_id, ledgerId: m.id, stage: 'implement' });
         m.set({ commit, issue, notes: `attempt ${attempt}` });
-      });
+      }); } catch (e) {
+        // A coding attempt that could not finish (its own tests fail, budget spent) moves on; the fallback is the last resort.
+        if (e instanceof KilledError || route.harness !== 'builtin-coder') throw e;
+        this.log({ ev: 'coder_failed', order_id: id, attempt, error: String(e.message).slice(0, 300) });
+        feedback = `Your last attempt did not finish: ${String(e.message).slice(0, 600)}`;
+        if (e.name === 'BudgetError') attempt = maxTries;
+        continue;
+      }
       const candDir = path.join(productDir, 'releases', `${version}-candidate`);
       await repo.exportTo(candDir);
       await this.set(id, { state: 'testing', stage: 'evaluate', note: 'examiner checks running' });
@@ -219,7 +232,7 @@ export class Orders {
     const old = await readJson(path.join(repo.dir, 'mold.json'));
     let mold, issue;
     await this.stage(o, 'analyse', this.routing.stages.analyse, async (m) => {
-      const parsed = await parseChangeWithModel(o.request_text, gateway, m);
+      const parsed = old.kind === 'refund-desk' ? await parseChangeWithModel(o.request_text, gateway, m) : await parseChangeGeneric(o.request_text, old, gateway, m);
       mold = applyChange(old, { order: o, parsed });
       issue = await repo.openIssue({ title: `Change order ${id}`, body: `${o.request_text}\n\nUnderstood: ${parsed.understood.join(' | ') || 'nothing'}\nNot understood: ${parsed.not_understood.join(' | ') || 'nothing'}\nEffective from (virtual time): ${mold.changes.at(-1).effective_from}`, runId: o.run_id, labels: ['change'] });
       await writeJson(path.join(repo.dir, 'mold.json'), mold);

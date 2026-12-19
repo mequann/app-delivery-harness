@@ -130,6 +130,13 @@ test('gateway helpers: JSON from fenced or chatty answers, model fallback to the
   assert.deepEqual(await g.resolveModel('claude-haiku-5-5'), { provider: 'anthropic', model: 'claude-haiku-4-9' });
   assert.deepEqual(await g.resolveModel('gpt-5-mini'), { provider: 'openai', model: 'gpt-5-mini' });
   assert.deepEqual(g.price('claude-haiku-5-5'), { in: 1, out: 5 });
+  // OpenRouter: one OpenAI-style base, vendor-prefixed dotted ids.
+  const o = new Gateway({ openaiBase: 'http://127.0.0.1:9', apiKey: 'k', prices: { 'claude-haiku-5-5': { in: 1, out: 5 } } });
+  o.modelCache.openai = ['openai/gpt-5-mini', 'anthropic/claude-sonnet-4.5', 'anthropic/claude-haiku-5.5'];
+  assert.deepEqual(await o.resolveModel('claude-haiku-5-5'), { provider: 'openai', model: 'anthropic/claude-haiku-5.5' });
+  assert.deepEqual(await o.resolveModel('claude-sonnet-5-5'), { provider: 'openai', model: 'anthropic/claude-sonnet-4.5' });
+  assert.deepEqual(await o.resolveModel('gpt-5-mini'), { provider: 'openai', model: 'openai/gpt-5-mini' });
+  assert.deepEqual(o.price('anthropic/claude-haiku-5.5'), { in: 1, out: 5 });
   assert.equal(new Gateway({}).available(), false);
   assert.equal(new Gateway({}).remaining(), Infinity);
 });

@@ -159,7 +159,11 @@ export class WorldClient {
       attempt++;
       try {
         const tool = await this.tool(canonical);
-        const mapped = mapArgs(tool.inputSchema, args, { token: this.token, centsTool: /\bcents\b/i.test(tool.description || '') });
+        // A world that states amounts in cents on any tool uses cents on every tool: Sim Hours says
+        // "in cents" on payments but not on teamchat_request_approval, which then asked $4.12 for a $412 refund.
+        const saysCents = (t) => /\bcents\b/i.test(t.description || '');
+        const centsTool = saysCents(tool) || (await this.tools()).some(saysCents);
+        const mapped = mapArgs(tool.inputSchema, args, { token: this.token, centsTool });
         if (mapped.__missing) throw new WorldError(`${tool.name}: missing required ${mapped.__missing.join(', ')}`, { tool: canonical });
         const c = await this.connect();
         const res = await c.callTool({ name: tool.name, arguments: mapped }, undefined, { timeout: this.callTimeoutMs });

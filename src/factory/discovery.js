@@ -96,22 +96,40 @@ export async function discover({ world, order, productId, gateway, recordsDir, l
     return rec;
   };
 
-  for (const item of planQuestions(people, { max: maxQuestions })) await ask(item.persona, item.question, item.purpose);
-
-  if (gateway?.available() && followUps > 0) {
-    try {
-      const transcript = qa.map(r => `#${r.n} [${r.persona_id}] Q: ${r.question}\nA: ${r.answer}`).join('\n');
-      const r = await gateway.json({
-        model: 'claude-haiku-5-5', maxTokens: 1200,
-        system: 'You plan discovery interviews for a software build. Answer only with JSON.',
-        prompt: `Client request:\n${order.request_text}\n\nPeople: ${JSON.stringify(people)}\n\nInterview so far:\n${transcript}\n\nList up to ${followUps} follow-up questions that would uncover rules, numbers, exceptions or edge cases the request does not state and the answers have not settled. Address each to the person most likely to know. JSON: [{"persona_id":"...","question":"...","why":"..."}]`,
-      });
-      meter?.add(r);
-      for (const f of (Array.isArray(r.value) ? r.value : []).slice(0, followUps)) {
-        const p = people.find(x => x.id === f.persona_id); if (p && f.question) await ask(p, String(f.question), `follow_up: ${String(f.why || '').slice(0, 120)}`, 'model');
+  if (gateway?.available()) {
+    // Adaptive interview for any kind of client: a few universal openers per
+    // person, then the model plans each next round from the request, the brief
+    // and every answer so far, aiming each question at the person who knows.
+    const OPENERS = ['goal', 'rules', 'escalation'];
+    for (const p of people) for (const [purpose, q] of UNIVERSAL.filter(u => OPENERS.includes(u[0]))) await ask(p, q, purpose);
+    const limit = Math.min(58, maxQuestions + followUps);
+    let unreadable = 0;
+    for (let round = 1; round <= 8 && qa.length < limit; round++) {
+      let next = [];
+      try {
+        const transcript = qa.map(r => `#${r.n} [${r.persona_id}] Q: ${r.question}\nA: ${r.answer}`).join('\n').slice(-30000);
+        const r = await gateway.json({
+          model: 'claude-haiku-5-5', maxTokens: 4000,
+          system: 'You run a discovery interview for a software build. Your goal is to find every rule, number, exception, approval, schedule, system quirk and recent change the client\'s people know and the request does not say. Answer only with JSON.',
+          prompt: `Client request:\n${order.request_text}\n\nBrief:\n${JSON.stringify(brief ?? null).slice(0, 8000)}\n\nPeople: ${JSON.stringify(people)}\n\nInterview so far:\n${transcript}\n\nQuestions left: ${limit - qa.length}. Plan the next round: up to 8 short, specific questions (under 400 characters), each to the person whose role makes them most likely to know. Follow up on vague answers ("it depends", "usually", "sometimes") and ask for exact numbers. Cover: work that is not a customer message (scheduled jobs, events), what needs approval, what goes to a person, duplicates and outages, what changed recently, how messages are written. If nothing important is left, return []. Keep "why" under 12 words. JSON only, no prose: [{"persona_id":"...","question":"...","why":"..."}]`,
+        });
+        meter?.add(r);
+        // An unreadable plan (cut off, prose) is not "nothing left": log it and plan again.
+        if (!Array.isArray(r.value)) { log({ ev: 'discovery_plan_unreadable', round, tail: String(r.text).slice(-200) }); if (++unreadable >= 2) break; continue; }
+        next = r.value.filter(f => f?.question && people.some(x => x.id === f.persona_id));
+      } catch (e) { log({ ev: 'discovery_plan_failed', round, error: e.message }); break; }
+      if (!next.length) break;
+      for (const f of next.slice(0, limit - qa.length)) {
+        const rec = await ask(people.find(x => x.id === f.persona_id), String(f.question), `round ${round}: ${String(f.why || '').slice(0, 120)}`, 'model');
+        if (!rec) break;
       }
-    } catch (e) { log({ ev: 'followups_failed', error: e.message }); }
+    }
+    await writeTranscript(file.replace(/\.jsonl$/, '.md'), order, people, qa);
+    return { people, brief, view, qa, file };
   }
+
+  // No model: the fixed question plan.
+  for (const item of planQuestions(people, { max: maxQuestions })) await ask(item.persona, item.question, item.purpose);
   await writeTranscript(file.replace(/\.jsonl$/, '.md'), order, people, qa);
   return { people, brief, view, qa, file };
 }

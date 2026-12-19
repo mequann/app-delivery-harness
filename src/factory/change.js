@@ -33,6 +33,33 @@ export async function parseChangeWithModel(text, gateway, meter) {
   return base;
 }
 
+/**
+ * Change orders for any client: the model maps the change text onto the
+ * mold's own rules and parameters. The patch is applied at runtime from its
+ * effective time (lib/app-kit.js rulesetAt), so earlier work keeps the old rules.
+ */
+export async function parseChangeGeneric(text, mold, gateway, meter) {
+  const base = { patch: { parameters: {}, rules_add: [], rules_change: [], rules_remove: [] }, understood: [], not_understood: [] };
+  if (!gateway?.available()) return { ...base, not_understood: [String(text)], model_error: 'no model gateway' };
+  try {
+    const current = { rules: mold.rules, parameters: Object.fromEntries(Object.entries(mold.parameters || {}).map(([k, p]) => [k, p?.value ?? p])), earlier_changes: (mold.changes || []).map(c => c.patch) };
+    const r = await gateway.json({
+      model: 'claude-sonnet-5-5', maxTokens: 3000,
+      system: 'You update a software specification from a client\'s change order. Change only what the text says; everything else stays. Answer only with JSON.',
+      prompt: `CURRENT SPECIFICATION:\n${JSON.stringify(current, null, 1).slice(0, 30000)}\n\nCHANGE ORDER:\n${text}\n\nReuse existing parameter names and rule ids where the change touches them; use the same units as the current value. JSON:\n{"parameters":{"name":new_value},"rules_change":[{"id":"existing id","text":"full new text","when":"...","then":"..."}],"rules_add":[{"id":"new id","text":"...","when":"...","then":"..."}],"rules_remove":["id"],"understood":["each sentence you applied"],"not_understood":["each sentence you could not apply"]}`,
+    });
+    meter?.add(r);
+    const v = r.value || {};
+    const patch = {
+      parameters: v.parameters && typeof v.parameters === 'object' ? v.parameters : {},
+      rules_add: (v.rules_add || []).filter(x => x?.id && x?.text).map(x => ({ ...x, status: 'stated', source: { change: true } })),
+      rules_change: (v.rules_change || []).filter(x => x?.id && x?.text).map(x => ({ ...x, status: 'stated', source: { change: true } })),
+      rules_remove: (v.rules_remove || []).map(String),
+    };
+    return { patch, understood: (v.understood || []).map(String), not_understood: (v.not_understood || []).map(String), model: r.model };
+  } catch (e) { return { ...base, not_understood: [String(text)], model_error: e.message }; }
+}
+
 export function applyChange(mold, { order, parsed }) {
   const next = structuredClone(mold);
   next.version = mold.version + 1;

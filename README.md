@@ -61,6 +61,7 @@ The entrypoint serves the front door on `$PORT`, takes models only from `SIMHOUR
 ```bash
 npm test          # 83 tests (test/*.test.js): policy, reader and replies, the desk against a local world, discovery, mold, change orders, orders, repo, gate, front door over HTTP, traffic channel, deployer, runtime
 npm run sim       # plays Sim Hours end to end against a fake Halden Trail world (temp folder, nothing written here)
+npm run sim:generic  # an unknown client (Ridgeline Climbing Gym: bookings, a nightly no-show job, a change order) end to end; needs a model
 npm run mutation  # plants 16 bugs in the refund desk and records which checks catch them (checks/mutation/RECORD.md)
 HARNESS_URL=http://127.0.0.1:8080/mcp HARNESS_SECRET=... npm run sim   # same simulation against a running harness or container
 ```
@@ -73,19 +74,19 @@ Reported by `describe` from `harness.config.json`; routing per stage is in `rout
 
 | Harness | Kind | Used for |
 | --- | --- | --- |
-| `kit-render` | deterministic | Halden Trail–style refund desks: renders the refund-desk kit from the mold's parameters. No model. |
-| `builtin-codegen` | model | An unknown client's app: a model writes `app/` from the mold and the world's tool list, retried on gate failures (up to 3 tries). |
-| `agent-runtime` | model | Fallback app: a guarded model loop that answers each delivery from the mold, with idempotency keys and stored answers enforced in code. |
+| `kit-render` | deterministic | Refund desks: renders the refund-desk kit from the mold's parameters, only when the request is about returns and the world has refund, ticket and order services. No model. |
+| `builtin-coder` | model | Any client the kits do not cover: a coding agent lists, reads and writes files, runs the app against the practice services, reads its logs, fixes, and finishes only when its own smoke test passes. It builds on the runtime kit (`kits/runtime/lib/app-kit.js`), which enforces idempotency keys, the approval limit, virtual-time rules and deadline-safe deferral in code. Up to 3 tries, fed with the gate's failures. |
+| `agent-runtime` | model | Fallback app: a guarded model loop that answers each delivery from the mold, on the same runtime kit, so its guards are in code. |
 | `examiner` | deterministic, plus a model for an unknown client | Separate process that holds the checks and returns verdicts only. |
 
 | Model id | Role |
 | --- | --- |
 | `deterministic` | analyse, plan, refund decisions, Halden Trail checks |
-| `claude-sonnet-5-5` | builder (codegen) |
-| `claude-haiku-5-5` | discovery follow-up questions, change-order sentences the patterns miss, agent-runtime |
+| `claude-sonnet-5-5` | builder (coding agent), mold writer, change-order reader for non-refund clients |
+| `claude-haiku-5-5` | discovery interview planner, reader inside apps (what a customer wants), refund change-order sentences the patterns miss, agent-runtime |
 | `gpt-5-mini` | examiner's scenario writer for an unknown client (a different model family from the builder) |
 
-If the gateway does not offer a named model, the harness picks the closest one it lists and records the model actually used in the ledger.
+Any model service works: the order's `model_gateway`, the sandbox's `SIMHOURS_MODEL_*`, or `MODEL_OPENAI_BASE_URL` / `MODEL_ANTHROPIC_BASE_URL` with `MODEL_API_KEY` (for example OpenRouter at `https://openrouter.ai/api/v1`). Names are matched to what the service lists, ignoring a `vendor/` prefix and dots against dashes (`claude-haiku-5-5` finds `anthropic/claude-haiku-5.5`). If a named model is not offered, the harness picks the closest one and records the model actually used in the ledger.
 
 ## Credits and what is mine
 

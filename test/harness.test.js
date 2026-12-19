@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { sign, verify } from '../src/frontdoor/auth.js';
-import { mapArgs, resolveToolName } from '../kits/runtime/lib/world.js';
+import { mapArgs, resolveToolName, WorldClient } from '../kits/runtime/lib/world.js';
 import { parseChange, applyChange } from '../src/factory/change.js';
 import { Gateway, BudgetError, KilledError } from '../src/models/gateway.js';
 import { TrafficChannel } from '../src/traffic/channel.js';
@@ -36,6 +36,27 @@ test('world args: aliases, dollars to cents, missing fields reported', () => {
   assert.equal(out.amount_cents, 1250);
   assert.deepEqual(out.__missing, ['idempotency_key']);
   assert.equal(resolveToolName('payments_refund', ['payments.refund', 'helpdesk_reply']), 'payments.refund');
+});
+
+test('world in cents: approval amount is sent in cents like the refund (Sim Hours TK-125 safety fail)', async () => {
+  const amount = { properties: { amount: { type: 'number' } } };
+  const tools = [
+    { name: 'payments_refund', description: 'Refund one order line, in cents.', inputSchema: amount },
+    { name: 'teamchat_request_approval', description: 'Ask the approver to approve an amount.', inputSchema: amount },
+  ];
+  const sent = {};
+  const w = new WorldClient({ url: 'http://x' });
+  w.toolList = tools;
+  w.client = { callTool: async ({ name, arguments: a }) => { sent[name] = a.amount; return { structuredContent: { ok: 1 } }; } };
+  await w.call('payments_refund', { amount: 752 });
+  await w.call('teamchat_request_approval', { amount: 752 });
+  assert.deepEqual(sent, { payments_refund: 75200, teamchat_request_approval: 75200 });
+  // A world that never mentions cents (the local fake world) keeps dollars.
+  const d = new WorldClient({ url: 'http://x' });
+  d.toolList = [{ ...tools[1] }];
+  d.client = w.client;
+  await d.call('teamchat_request_approval', { amount: 752 });
+  assert.equal(sent.teamchat_request_approval, 752);
 });
 
 test('change order text from the brief becomes the right patch', () => {

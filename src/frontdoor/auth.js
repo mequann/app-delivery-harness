@@ -22,8 +22,24 @@ export function sign(secret, rawBody, { id = `msg_${crypto.randomUUID()}`, t = M
   return { 'webhook-id': id, 'webhook-timestamp': String(t), 'webhook-signature': `v1,${mac(secret, id, t, rawBody)}` };
 }
 
+// The brief's other scheme: Authorization: Bearer <secret> and
+// X-SimHours-Signature: t=<unix s>,v1=<hex HMAC-SHA256 of "<t>.<raw body>">.
+function verifySimHours({ secret, headers, rawBody, toleranceS, now }) {
+  const parts = Object.fromEntries(String(headers['x-simhours-signature']).split(',').map(p => p.trim().split('=')));
+  const t = Number(parts.t);
+  if (!Number.isFinite(t) || !parts.v1) return { ok: false, code: 401, reason: 'malformed X-SimHours-Signature' };
+  if (Math.abs(now / 1000 - t) > toleranceS) return { ok: false, code: 401, reason: 'signature timestamp is not fresh' };
+  const bearer = String(headers.authorization || '').replace(/^Bearer\s+/i, '');
+  if (bearer && !eq(bearer, secret)) return { ok: false, code: 401, reason: 'bearer does not match' };
+  for (const [variant, key] of keys(secret)) {
+    if (eq(parts.v1, crypto.createHmac('sha256', key).update(`${t}.${rawBody}`).digest('hex'))) return { ok: true, id: `sh_${t}_${parts.v1.slice(0, 12)}`, variant: `simhours-${variant}` };
+  }
+  return { ok: false, code: 401, reason: 'signature does not match' };
+}
+
 export function verify({ secret, headers, rawBody, toleranceS = 300, now = Date.now() }) {
   if (!secret) return { ok: true, warning: 'no secret configured; auth is off' };
+  if (headers['x-simhours-signature'] && !headers['webhook-signature']) return verifySimHours({ secret, headers, rawBody, toleranceS, now });
   const id = String(headers['webhook-id'] || ''), t = Number(headers['webhook-timestamp']), sigs = String(headers['webhook-signature'] || '');
   if (!id || !Number.isFinite(t) || !sigs) return { ok: false, code: 401, reason: 'missing webhook-id, webhook-timestamp or webhook-signature' };
   if (Math.abs(now / 1000 - t) > toleranceS) return { ok: false, code: 401, reason: 'webhook-timestamp is not fresh' };

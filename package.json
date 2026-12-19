@@ -6,6 +6,7 @@
     "start": "node src/server.js",
     "test": "node --test --test-concurrency=1 test/*.test.js",
     "sim": "node sim/run-contract.js",
+    "sim:generic": "node sim/run-generic.js",
     "examiner": "node checks/examiner/server.js",
     "mutation": "node checks/mutation/run-mutation.js",
     "zip": "bash scripts/zip.sh",

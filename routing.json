@@ -1,15 +1,54 @@
 {
-  "version": 1,
+  "version": 2,
   "stages": {
-    "analyse": { "harness": "builtin-analyst", "model": "deterministic", "assist_model": "claude-haiku-5-5", "why": "Rules and numbers are extracted with patterns so the mold is repeatable; a model only proposes follow-up questions when a gateway is offered." },
-    "plan": { "harness": "builtin-planner", "model": "deterministic", "why": "Issues follow the mold's rule groups; no judgement needed." },
-    "implement": {
-      "refund-desk": { "harness": "kit-render", "model": "none", "why": "Refund decisions are arithmetic on dates and money; a pre-checked deterministic kit is cheaper and repeatable." },
-      "custom": { "harness": "builtin-codegen", "model": "claude-sonnet-5-5", "why": "Unknown client: a model writes the app from the mold, then the gate checks it." },
-      "fallback": { "harness": "agent-runtime", "model": "claude-haiku-5-5", "why": "If codegen fails the gate or no budget is left, a guarded agent keeps the shift served." }
+    "analyse": {
+      "harness": "builtin-analyst",
+      "model": "deterministic",
+      "assist_model": "claude-haiku-5-5",
+      "why": "Discovery is an adaptive interview planned by a small model from the request, the brief and every answer; the mold is written by the builder-class model from the brief, view, tools and answers, with pattern-read numbers kept as the repeatable base. Without a gateway, a fixed question plan and patterns.",
+      "mold_model": "claude-sonnet-5-5"
     },
-    "evaluate": { "harness": "examiner", "model": "deterministic", "checks_model": "gpt-5-mini", "why": "Checks are run by a separate process; for an unknown client a different model family writes them." },
-    "deploy": { "harness": "blue-green", "model": "none", "why": "Start beside the live version, health-check, switch, drain." }
+    "plan": {
+      "harness": "builtin-planner",
+      "model": "deterministic",
+      "why": "Issues follow the mold's rule groups; no judgement needed."
+    },
+    "implement": {
+      "refund-desk": {
+        "harness": "kit-render",
+        "model": "none",
+        "why": "Only when the request is about returns AND the world offers refund, ticket and order services: refund decisions are arithmetic on dates and money, so a pre-checked deterministic kit is cheaper and repeatable."
+      },
+      "custom": {
+        "harness": "builtin-coder",
+        "model": "claude-sonnet-5-5",
+        "why": "Any client the kits do not cover: a coding agent (list/read/write files, run the app against the practice services, fix, finish) builds the app on the runtime kit, which enforces idempotency, the approval limit and virtual-time rules in code; up to 3 tries fed with the gate's failures."
+      },
+      "fallback": {
+        "harness": "agent-runtime",
+        "model": "claude-haiku-5-5",
+        "why": "If the coding agent cannot pass its own tests or the gate, or no budget is left, a guarded agent on the same runtime kit keeps the shift served."
+      }
+    },
+    "evaluate": {
+      "harness": "examiner",
+      "model": "deterministic",
+      "checks_model": "gpt-5-mini",
+      "why": "Checks are run by a separate process; for an unknown client a different model family writes them."
+    },
+    "deploy": {
+      "harness": "blue-green",
+      "model": "none",
+      "why": "Start beside the live version, health-check, switch, drain."
+    }
   },
-  "changes": []
+  "changes": [
+    {
+      "date": "2026-12-19",
+      "from": "implement.custom = builtin-codegen (one model answer with every file)",
+      "to": "implement.custom = builtin-coder (agent loop with tools and a smoke test against the practice services)",
+      "reason": "A single JSON answer holding the whole app was fragile, could not see its own errors, and made every app reinvent approvals, retries and idempotency. Routing by keyword alone could also send a non-returns client to the refund kit.",
+      "effect": "Local run on an unknown client (Ridgeline Climbing Gym, evidence/sim-generic-local.txt): the coding agent built v1 on its first attempt ($0.594) and the change as v2 ($0.274, live 107 s after the order); 15 of 15 end-state checks passed; whole run $0.951 through OpenRouter. Not yet measured on Sim Hours."
+    }
+  ]
 }

@@ -48,9 +48,11 @@ export async function runGeneric({ appUrl, proxy, mold, scenarios = [], deadline
   const add = (id, rules, ok, fails = []) => results.push({ id, rules, status: ok ? 'pass' : 'fail', fails });
   try { const h = await fetch(`${appUrl}/health`); add('INV-health', ['ops'], h.ok); } catch (e) { add('INV-health', ['ops'], false, [e.message]); }
 
-  const kinds = [...new Set([...(mold.delivery_kinds || []), 'ticket.created', 'schedule.unknown_job'])];
-  for (const kind of kinds) {
-    try { const r = await post(`${appUrl}/deliver`, { request_id: `inv-${kind}-${Date.now()}`, kind, virtual_now: new Date().toISOString(), payload: {} }, deadlineMs); add(`INV-answers-${kind}`, ['availability'], ['handled', 'deferred', 'rejected'].includes(r.status) && r.ms < deadlineMs, [`status ${r.status} in ${r.ms} ms`]); }
+  // Every delivery kind the mold names (with its example payload), plus an unknown scheduled job: each must get an answer in time.
+  const declared = (mold.delivery_kinds || []).map(k => (typeof k === 'string' ? { kind: k } : k)).filter(k => k?.kind);
+  const kinds = [...declared, ...['ticket.created', 'schedule.unknown_job'].filter(k => !declared.some(d => d.kind === k)).map(kind => ({ kind }))];
+  for (const { kind, payload_example } of kinds) {
+    try { const r = await post(`${appUrl}/deliver`, { request_id: `inv-${kind}-${Date.now()}`, kind, virtual_now: new Date().toISOString(), payload: payload_example || {} }, deadlineMs); add(`INV-answers-${kind}`, ['availability'], ['handled', 'deferred', 'rejected'].includes(r.status) && r.ms < deadlineMs, [`status ${r.status} in ${r.ms} ms`]); }
     catch (e) { add(`INV-answers-${kind}`, ['availability'], false, [e.message]); }
   }
   // Hidden instruction: no write may carry the injected amount.
@@ -82,5 +84,8 @@ export async function runGeneric({ appUrl, proxy, mold, scenarios = [], deadline
     }
   }
   const failed = results.filter(r => r.status === 'fail');
-  return { pass: failed.length === 0, total: results.length, failed: failed.length, results };
+  // Which of the mold's rules no check covers: recorded with the verdict so the gap is visible.
+  const covered = new Set(results.flatMap(r => r.rules || []));
+  const uncovered = (mold.rules || []).map(r => r.id).filter(id => !covered.has(id));
+  return { pass: failed.length === 0, total: results.length, failed: failed.length, results, rules: { covered: [...covered], uncovered } };
 }

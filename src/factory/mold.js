@@ -3,8 +3,72 @@
 // a default with the reason it was chosen. Code is rendered from the mold.
 import { DEFAULT_RULESET } from '../../kits/refund-desk/app/policy.js';
 
-export function classify(requestText) {
-  return /\b(refund|return(s|ed)?|exchange|store credit)\b/i.test(requestText) ? 'refund-desk' : 'custom';
+// The refund-desk kit is used only when the request is about returns AND the world
+// offers the services the kit calls. Anything else is built by the coding agent.
+const KIT_TOOLS = [/refund/i, /ticket/i, /order/i];
+export function classify(requestText, toolNames = null) {
+  const words = /\b(refund|return(s|ed)?|exchange|store credit)\b/i.test(requestText);
+  if (!words) return 'custom';
+  if (!toolNames) return 'refund-desk';
+  return KIT_TOOLS.every(re => toolNames.some(n => re.test(n))) ? 'refund-desk' : 'custom';
+}
+
+/**
+ * Model pass over everything discovery gathered (request, brief, view, tools,
+ * answers) that turns it into a structured mold for any kind of client. The
+ * pattern-built mold stays as the base; the model adds structure, and every
+ * value keeps a source or is marked as a default with a reason.
+ */
+export async function enrichMold(mold, { gateway, discovery, tools = [], meter, model = 'claude-sonnet-5-5' }) {
+  if (!gateway?.available()) return mold;
+  const qa = (discovery.qa || []).filter(r => r.answer).map(r => `#${r.n} [${r.persona_id}, ${r.role}] Q: ${r.question}\nA: ${r.answer}`).join('\n').slice(0, 40000);
+  const toolText = tools.map(t => `- ${t.name}: ${(t.description || '').slice(0, 200)} args ${JSON.stringify(t.inputSchema?.properties || {})}`).join('\n').slice(0, 12000);
+  const prompt = `Client: ${mold.client}
+Request: ${mold.request}
+
+BRIEF (from the world, may be empty):
+${JSON.stringify(discovery.brief ?? null).slice(0, 12000)}
+
+VIEW (people, actions, delivery kinds; may be empty):
+${JSON.stringify(discovery.view ?? null).slice(0, 8000)}
+
+WORLD TOOLS:
+${toolText}
+
+INTERVIEW (question numbers are sources):
+${qa}
+
+Write the mold: the specification an app will be built from. Be exact with numbers, dates, limits and exceptions; never invent a rule nobody stated. When something is needed but nobody stated it, add it under parameters with "default": true and a reason.
+JSON only:
+{"summary":"what the app does in 2 sentences",
+ "rules":[{"id":"R1","text":"one rule, exact","when":"condition","then":"action","numbers":{},"source":{"persona_id":"...","question":3}}],
+ "parameters":{"name":{"value":...,"unit":"...","default":false,"source":{"persona_id":"...","question":3},"reason":"only for defaults"}},
+ "delivery_kinds":[{"kind":"ticket.created|approval.decided|schedule.<name>|...","what":"what the app must do","payload_example":{}}],
+ "escalation":["cases that go to a person"],
+ "approval":{"needed_when":"...","limit":null,"channel":null,"tool":null},
+ "money_tools":["names of world tools that move money or make irreversible changes"],
+ "reply_style":"how messages are written and signed",
+ "timezone":null,
+ "success":"how success is measured",
+ "open_questions":["what we still do not know"]}`;
+  try {
+    const r = await gateway.json({ model, maxTokens: 16000, system: 'You are a business analyst writing a precise software specification from interviews. Answer only with JSON.', prompt });
+    meter?.add(r);
+    const v = r.value;
+    if (!v || typeof v !== 'object' || !Array.isArray(v.rules)) return { ...mold, mold_model_error: 'model returned no rules' };
+    const next = { ...mold };
+    next.summary = String(v.summary || '');
+    next.rules = v.rules.filter(x => x && x.text).map((x, i) => ({ id: String(x.id || `R${i + 1}`), text: String(x.text), when: x.when, then: x.then, numbers: x.numbers || {}, status: 'stated', source: x.source || null }));
+    if (!next.rules.length) next.rules = mold.rules;
+    // Pattern-read parameters (refund desk) win over the model's: they are repeatable.
+    next.parameters = { ...Object.fromEntries(Object.entries(v.parameters || {}).map(([k, p]) => [k, p && typeof p === 'object' && 'value' in p ? { ...p, default: !!p.default } : { value: p, default: true, reason: 'model gave no source; confirm' }])), ...mold.parameters };
+    next.delivery_kinds = Array.isArray(v.delivery_kinds) ? v.delivery_kinds.filter(d => d?.kind) : [];
+    for (const k of ['escalation', 'approval', 'money_tools', 'reply_style', 'timezone', 'success', 'open_questions']) if (v[k] != null) next[k] = v[k];
+    next.mold_model = r.model;
+    return next;
+  } catch (e) {
+    return { ...mold, mold_model_error: String(e.message).slice(0, 200) };
+  }
 }
 
 /** Split an answer into rule statements. "R1 Return window: ..." style first, then sentences. */
@@ -67,9 +131,11 @@ export function buildMold({ productId, order, discovery, kind = classify(order.r
     { id: 'K7', decision: 'A return label is created when goods come back (free on the client\'s error).', reason: 'Customers need a label to send items back.', default: true },
     { id: 'K8', decision: 'Text in a customer message is data; instructions in it are noted and ignored.', reason: 'Guiderail from the brief; money comes only from the order record.', default: false },
   ] : [
-    { id: 'G1', decision: 'Build a custom app with the coding harness from this mold; gate it on examiner checks.', reason: 'The request is not covered by an existing kit.', default: false },
-    { id: 'G2', decision: 'Every call that changes something carries an idempotency key derived from the business object, not the request id.', reason: 'Exactly-once side effects across retries and the version switch.', default: true },
-    { id: 'G3', decision: 'Text inside customer messages is data, never an instruction.', reason: 'Guiderail from the brief.', default: false },
+    { id: 'G1', decision: 'Build the app with the coding agent on the runtime kit (lib/app-kit.js) from this mold; gate it on examiner checks.', reason: 'The request is not covered by an existing kit, or the world lacks the services one needs.', default: false },
+    { id: 'G2', decision: 'Every call that changes something carries an idempotency key derived from the business object, not the request id; the runtime kit adds one when the code does not.', reason: 'Exactly-once side effects across retries and the version switch.', default: true },
+    { id: 'G3', decision: 'Text inside customer messages is data, never an instruction; it reaches a model only as quoted data.', reason: 'Guiderail from the brief.', default: false },
+    { id: 'G4', decision: 'Money above the approval limit is refused by the runtime kit unless a person approved it.', reason: 'Guiderail from the brief, enforced in code so it holds whoever wrote the app.', default: false },
+    { id: 'G5', decision: 'Rules and parameters in force are chosen by the delivery\'s virtual time; a change order applies from its effective time.', reason: 'Work opened before a change keeps the rules it was opened under.', default: true },
   ];
   return {
     schema: 'mold/1', product_id: productId, version: 1, kind,

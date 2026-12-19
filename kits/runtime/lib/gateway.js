@@ -7,6 +7,8 @@ export class KilledError extends Error { constructor(m) { super(m); this.name = 
 
 const join = (base, p) => base.replace(/\/+$/, '') + p;
 const withV1 = (base) => /\/v1$/.test(base.replace(/\/+$/, '')) ? base.replace(/\/+$/, '') : join(base, '/v1');
+// OpenRouter names models 'anthropic/claude-haiku-4.5'; compare as 'claude-haiku-4-5'.
+const norm = (m) => String(m).replace(/^.*\//, '').replace(/\./g, '-');
 
 export class Gateway {
   constructor({ openaiBase = '', anthropicBase = '', apiKey = '', budgetUsd = null, prices = {}, log = () => {}, killed = () => false } = {}) {
@@ -32,7 +34,7 @@ export class Gateway {
     return this.anthropicBase ? 'anthropic' : 'openai';
   }
 
-  price(model) { return this.prices[model] || Object.entries(this.prices).find(([k]) => model.startsWith(k))?.[1] || this.prices.default || { in: 3, out: 15 }; }
+  price(model) { const n = norm(model); return this.prices[model] || this.prices[n] || Object.entries(this.prices).find(([k]) => n.startsWith(k))?.[1] || this.prices.default || { in: 3, out: 15 }; }
 
   async listModels(provider) {
     if (this.modelCache[provider]) return this.modelCache[provider];
@@ -49,8 +51,10 @@ export class Gateway {
     const p = this.provider(want);
     const list = await this.listModels(p);
     if (!list.length || list.includes(want)) return { provider: p, model: want };
-    const fam = want.split('-').slice(0, 2).join('-');
-    const same = list.find(m => m.startsWith(fam)) || list.find(m => (p === 'anthropic' ? /^claude/ : /^gpt/).test(m)) || list[0];
+    const exact = list.find(m => norm(m) === norm(want));
+    if (exact) return { provider: p, model: exact };
+    const fam = norm(want).split('-').slice(0, 2).join('-');
+    const same = list.find(m => norm(m).startsWith(fam)) || list.find(m => (/^claude/i.test(want) ? /^claude/ : /^gpt/).test(norm(m))) || list[0];
     return { provider: p, model: same };
   }
 

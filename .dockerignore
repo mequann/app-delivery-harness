@@ -8,3 +8,5 @@ conversations/*
 checks/records
 !conversations/README.md
 .env
+secrets
+*.pem

@@ -24,7 +24,9 @@ export function loadConfig(over = {}) {
     repoUrl: env.HARNESS_REPO_URL || file.repo_url || '',
     gitRemote: env.SIMHOURS_GIT_REMOTE || env.HARNESS_GIT_REMOTE || '',
     gitAuthor: { name: env.HARNESS_GIT_NAME || 'trp2-harness-bot', email: env.HARNESS_GIT_EMAIL || 'harness-bot@users.noreply.local' },
-    github: { token: env.HARNESS_GITHUB_TOKEN || '', owner: env.HARNESS_GITHUB_OWNER || '' },
+    github: { token: env.HARNESS_GITHUB_TOKEN || '', owner: env.HARNESS_GITHUB_OWNER || '', private: env.HARNESS_GITHUB_PRIVATE !== 'false',
+      // GitHub App (preferred: repos and issues are made by the App, not a person). The key inline or from a file.
+      appId: env.HARNESS_GITHUB_APP_ID || '', appKey: (env.HARNESS_GITHUB_APP_KEY || (env.HARNESS_GITHUB_APP_KEY_FILE && fs.existsSync(path.resolve(ROOT, env.HARNESS_GITHUB_APP_KEY_FILE)) ? fs.readFileSync(path.resolve(ROOT, env.HARNESS_GITHUB_APP_KEY_FILE), 'utf8') : '')).replace(/\\n/g, '\n') },
     forwardTimeoutMs: Number(env.FORWARD_TIMEOUT_MS || 55000),
     appDeadlineMs: Number(env.APP_DEADLINE_MS || 45000),
     model: {

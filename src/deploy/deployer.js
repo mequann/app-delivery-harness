@@ -21,6 +21,11 @@ export async function freePort() {
   });
 }
 
+// Product apps (some written by a model) get the harness's environment minus its own secrets:
+// the registration secret, git credentials and the examiner's token stay with the harness.
+const HARNESS_SECRETS = /^(SIMHOURS_REGISTRATION_SECRET|HARNESS_SECRET|FRONT_DOOR_SECRET|HARNESS_GITHUB_TOKEN|GITHUB_TOKEN|GH_TOKEN|EXAMINER_TOKEN|SIMHOURS_GIT_REMOTE|HARNESS_GIT_REMOTE)$/;
+export const appBaseEnv = () => Object.fromEntries(Object.entries(process.env).filter(([k]) => !HARNESS_SECRETS.test(k)));
+
 export async function linkModules(dir, root) {
   const target = path.join(root, 'node_modules');
   const link = path.join(dir, 'node_modules');
@@ -45,7 +50,7 @@ export class Deployer {
     const port = await freePort();
     const logDir = path.join(this.workdir, 'logs', pid); fs.mkdirSync(logDir, { recursive: true });
     const out = fs.openSync(path.join(logDir, `${version}.log`), 'a');
-    const child = spawn(process.execPath, [entry], { cwd: dir, env: { ...process.env, ...env, PORT: String(port), VERSION: version, PRODUCT_ID: pid }, stdio: ['ignore', out, out] });
+    const child = spawn(process.execPath, [entry], { cwd: dir, env: { ...appBaseEnv(), ...env, PORT: String(port), VERSION: version, PRODUCT_ID: pid }, stdio: ['ignore', out, out] });
     const inst = { pid, version, dir, env, entry, port, child, state: 'starting', inflight: 0, started: Date.now(), url: `http://127.0.0.1:${port}` };
     prod.versions.set(version, inst);
     child.on('exit', (code) => {

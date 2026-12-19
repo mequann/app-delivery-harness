@@ -236,6 +236,9 @@ test('repo: issues are numbered, closed in place, and every commit names its iss
 test('repo: remote addresses, credentials kept out of the public address, push to a real remote, export without .git', async () => {
   const mk = (remote) => new ProductRepo({ dir: '/x', productId: 'p1', author: { name: 'b', email: 'b@x' }, remote });
   assert.equal(mk('').remoteUrl(), '');
+  const gh = new ProductRepo({ dir: '/x', productId: 'p1', author: { name: 'b', email: 'b@x' }, remote: '', github: { token: 'tok', owner: 'acme' } });
+  assert.equal(gh.remoteUrl(), 'https://x-access-token:tok@github.com/acme/p1.git', 'token + owner alone: one repo per product');
+  assert.equal(gh.publicUrl(), 'https://github.com/acme/p1', 'the token never reaches the public address');
   assert.equal(mk('https://git.example/{repo}.git').remoteUrl(), 'https://git.example/p1.git');
   assert.equal(mk('https://git.example/org/').remoteUrl(), 'https://git.example/org/p1.git');
   assert.equal(mk('https://git.example/org/fixed.git').remoteUrl(), 'https://git.example/org/fixed.git');

@@ -7,12 +7,12 @@
     {
       "id": "kit-render",
       "kind": "deterministic",
-      "does": "renders a pre-written kit (refund-desk) from the mold's parameters"
+      "does": "renders the refund-desk kit from the mold's parameters, used only when the request is about returns and the world has refund, ticket and order services"
     },
     {
-      "id": "builtin-codegen",
+      "id": "builtin-coder",
       "kind": "model",
-      "does": "asks a model through the metered gateway to write the product app from the mold, iterating on gate failures"
+      "does": "coding agent: builds any client's app from the mold on the runtime kit, with file tools and a smoke test against the practice services, iterating on its own test output and on gate failures"
     },
     {
       "id": "agent-runtime",
@@ -33,12 +33,12 @@
     {
       "id": "claude-sonnet-5-5",
       "provider": "anthropic",
-      "role": "builder"
+      "role": "builder (coding agent), mold writer, change reader"
     },
     {
       "id": "claude-haiku-5-5",
       "provider": "anthropic",
-      "role": "discovery, reader, agent-runtime"
+      "role": "discovery planner, reader inside apps, agent-runtime"
     },
     {
       "id": "gpt-5-mini",
