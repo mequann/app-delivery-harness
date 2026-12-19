@@ -179,12 +179,14 @@ export class WorldClient {
         this.log({ ev: 'world_call', tool: canonical, attempt, ms: Date.now() - start, ok: true });
         return parsed;
       } catch (e) {
-        const transient = e instanceof WorldError ? e.transient : isTransientText(e.message) || e.code === -32001;
+        // An empty "MCP error 0" or an HTTP 405 is what a stale session gives after a long idle: reconnect and retry.
+        const stale = /MCP error 0|\b405\b|session/i.test(String(e.message)) || e.code === 0;
+        const transient = stale || (e instanceof WorldError ? e.transient : isTransientText(e.message) || e.code === -32001);
         this.log({ ev: 'world_call', tool: canonical, attempt, ms: Date.now() - start, ok: false, transient, error: String(e.message).slice(0, 300) });
         if (!transient || !retry || Date.now() - start + delay > budgetMs) {
           throw e instanceof WorldError ? e : new WorldError(String(e.message), { transient, tool: canonical, cause: e });
         }
-        if (/connect|ECONNRESET|socket|session/i.test(e.message)) { try { await this.client?.close(); } catch {} this.client = null; }
+        if (stale || /connect|ECONNRESET|socket|session/i.test(e.message)) { try { await this.client?.close(); } catch {} this.client = null; }
         await sleep(delay + Math.random() * 200);
         delay = Math.min(delay * 2, 8000);
       }

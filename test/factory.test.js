@@ -233,6 +233,17 @@ test('repo: issues are numbered, closed in place, and every commit names its iss
   assert.match(sha, /^[0-9a-f]{40}$/);
 });
 
+test('repo: a product folder inside another git checkout gets its own repo, not the outer one', async () => {
+  const outer = tmp();
+  execFileSync('git', ['init', '-q', outer]);
+  const r = new ProductRepo({ dir: path.join(outer, 'data', 'products', 'p1', 'repo'), productId: 'p1', author: { name: 'bot', email: 'bot@x.local' } });
+  await r.init();
+  assert.match(await r.git('rev-parse', '--show-toplevel'), /data\/products\/p1\/repo$/, 'the repo root is the product folder');
+  fs.writeFileSync(path.join(r.dir, 'a.txt'), 'hi');
+  await r.commit({ title: 't', issue: 1, runId: 'r', ledgerId: 'l', stage: 's' });
+  assert.throws(() => execFileSync('git', ['-C', outer, 'rev-parse', 'HEAD'], { stdio: 'pipe' }), 'the outer repo got no commit');
+});
+
 test('repo: remote addresses, credentials kept out of the public address, push to a real remote, export without .git', async () => {
   const mk = (remote) => new ProductRepo({ dir: '/x', productId: 'p1', author: { name: 'b', email: 'b@x' }, remote });
   assert.equal(mk('').remoteUrl(), '');

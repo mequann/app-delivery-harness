@@ -65,7 +65,7 @@ export class Gateway {
   }
 
   /** One completion. Returns {text, model, provider, tokens_in, tokens_out, cost_usd, ms}. */
-  async complete({ model = 'claude-haiku-5-5', system = '', prompt, messages, maxTokens = 2000 }) {
+  async complete({ model = 'claude-haiku-5-5', system = '', prompt, messages, maxTokens = 2000, timeoutMs = 180000 }) {
     if (this.killed()) throw new KilledError('kill switch is on for this run');
     if (!this.available()) throw new Error('no model gateway configured');
     const { provider, model: m } = await this.resolveModel(model);
@@ -77,18 +77,18 @@ export class Gateway {
     const t0 = Date.now();
     let text, tin = 0, tout = 0, reported;
     if (provider === 'anthropic') {
-      const r = await fetch(join(withV1(this.anthropicBase), '/messages'), { method: 'POST', headers: this.headers('anthropic'), body: JSON.stringify({ model: m, max_tokens: maxTokens, system: system || undefined, messages: msgs }), signal: AbortSignal.timeout(180000) });
+      const r = await fetch(join(withV1(this.anthropicBase), '/messages'), { method: 'POST', headers: this.headers('anthropic'), body: JSON.stringify({ model: m, max_tokens: maxTokens, system: system || undefined, messages: msgs }), signal: AbortSignal.timeout(timeoutMs) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(`model gateway ${r.status}: ${JSON.stringify(j).slice(0, 300)}`);
       text = (j.content || []).filter(c => c.type === 'text').map(c => c.text).join('');
       tin = j.usage?.input_tokens || 0; tout = j.usage?.output_tokens || 0; reported = Number(r.headers.get('x-cost-usd')) || j.usage?.cost_usd;
     } else {
       const body = { model: m, messages: system ? [{ role: 'system', content: system }, ...msgs] : msgs, max_tokens: maxTokens };
-      let r = await fetch(join(withV1(this.openaiBase), '/chat/completions'), { method: 'POST', headers: this.headers('openai'), body: JSON.stringify(body), signal: AbortSignal.timeout(180000) });
+      let r = await fetch(join(withV1(this.openaiBase), '/chat/completions'), { method: 'POST', headers: this.headers('openai'), body: JSON.stringify(body), signal: AbortSignal.timeout(timeoutMs) });
       let j = await r.json().catch(() => ({}));
       if (!r.ok && /max_tokens|max_completion_tokens/.test(JSON.stringify(j))) {
         delete body.max_tokens; body.max_completion_tokens = maxTokens;
-        r = await fetch(join(withV1(this.openaiBase), '/chat/completions'), { method: 'POST', headers: this.headers('openai'), body: JSON.stringify(body), signal: AbortSignal.timeout(180000) });
+        r = await fetch(join(withV1(this.openaiBase), '/chat/completions'), { method: 'POST', headers: this.headers('openai'), body: JSON.stringify(body), signal: AbortSignal.timeout(timeoutMs) });
         j = await r.json().catch(() => ({}));
       }
       if (!r.ok) throw new Error(`model gateway ${r.status}: ${JSON.stringify(j).slice(0, 300)}`);
@@ -109,16 +109,41 @@ export class Gateway {
   }
 }
 
-export function extractJson(text) {
-  const s = String(text || '');
-  const fence = s.match(/```(?:json)?\s*([\s\S]*?)```/);
-  const body = fence ? fence[1] : s;
+// Models writing code inside JSON often leave raw newlines/tabs in strings; escape them so JSON.parse accepts it.
+function escapeRawControls(s) {
+  let out = '', inStr = false, esc = false;
+  for (const ch of s) {
+    if (inStr) {
+      if (esc) esc = false;
+      else if (ch === '\\') esc = true;
+      else if (ch === '"') inStr = false;
+      else if (ch === '\n') { out += '\\n'; continue; }
+      else if (ch === '\r') { out += '\\r'; continue; }
+      else if (ch === '\t') { out += '\\t'; continue; }
+    } else if (ch === '"') inStr = true;
+    out += ch;
+  }
+  return out;
+}
+
+function parseFrom(body) {
   const start = body.search(/[[{]/);
   if (start < 0) return null;
   for (let end = body.length; end > start; end--) {
     const ch = body[end - 1];
     if (ch !== '}' && ch !== ']') continue;
     try { return JSON.parse(body.slice(start, end)); } catch {}
+  }
+  return null;
+}
+
+export function extractJson(text) {
+  const s = String(text || '');
+  // A fence can be cut short by ``` inside the JSON's own content, so the whole text is tried too.
+  const fence = s.match(/```(?:json)?\s*([\s\S]*?)```/);
+  for (const body of fence ? [fence[1], s] : [s]) {
+    const v = parseFrom(body) ?? parseFrom(escapeRawControls(body));
+    if (v != null) return v;
   }
   return null;
 }

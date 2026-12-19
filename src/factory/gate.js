@@ -1,6 +1,7 @@
 // The gate: a version is released only when the examiner's verdict passes.
 // The harness never reads the checks; it starts the candidate wired to the
 // examiner's world and asks the examiner for a verdict over HTTP.
+import http from 'node:http';
 import path from 'node:path';
 import os from 'node:os';
 import fs from 'node:fs/promises';
@@ -10,11 +11,21 @@ export class Gate {
   constructor({ examinerUrl, examinerToken, deployer, recordsDir, log = () => {} }) {
     Object.assign(this, { examinerUrl, examinerToken, deployer, recordsDir, log });
   }
-  async call(p, body) {
-    const r = await fetch(this.examinerUrl + p, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${this.examinerToken}` }, body: JSON.stringify(body), signal: AbortSignal.timeout(20 * 60000) });
-    const j = await r.json();
-    if (!r.ok) throw new Error(`examiner ${p}: ${j.error || r.status}`);
-    return j;
+  // node:http, not fetch: fetch drops a response whose headers take over 300 s, and a verdict can.
+  call(p, body) {
+    const data = JSON.stringify(body);
+    return new Promise((resolve, reject) => {
+      const req = http.request(this.examinerUrl + p, { method: 'POST', timeout: 20 * 60000, headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(data), authorization: `Bearer ${this.examinerToken}` } }, (res) => {
+        let s = ''; res.setEncoding('utf8'); res.on('data', c => { s += c; });
+        res.on('end', () => {
+          let j = {}; try { j = JSON.parse(s || '{}'); } catch {}
+          if (res.statusCode >= 400) reject(new Error(`examiner ${p}: ${j.error || res.statusCode}`)); else resolve(j);
+        });
+      });
+      req.on('timeout', () => req.destroy(new Error(`examiner ${p}: no answer in 20 min`)));
+      req.on('error', reject);
+      req.end(data);
+    });
   }
   async evaluate({ productId, version, kind, mold, dir, practice }) {
     const prep = await this.call('/prepare', { product_id: productId, version, kind, mold, practice });

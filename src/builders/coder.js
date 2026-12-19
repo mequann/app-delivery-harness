@@ -55,10 +55,11 @@ Answer every turn with ONE JSON object, one of:
  {"action":"delete_file","path":"app/..."}
  {"action":"run_tests"}   (syntax check, start the app against the practice services, send one sample delivery per kind, show answers and logs)
  {"action":"finish","notes":"what you built and what you assumed"}
-Only paths under app/ can be written. Your reply is cut off past about 8000 tokens, so keep each write under about 250 lines:
+Only paths under app/ can be written. Your reply is cut off past about 25000 tokens, so keep each write under about 600 lines:
 split the app into several small files, or write a big file with write_file and then append_file, one part per turn.
-Run the tests before you finish.`;
-const MAX_OUT = 12000;
+Work order: write a small working app/server.js FIRST (every kind answered), run_tests, then improve it file by file.
+You have a limited number of turns; each result tells you how many are left. Run the tests before you finish.`;
+const MAX_OUT = 32000;
 
 const trim = (s, n) => { s = String(s ?? ''); return s.length > n ? s.slice(0, n) + `\n...[${s.length - n} more chars]` : s; };
 const inApp = (rel) => { const p = path.normalize(String(rel || '')).replace(/\\/g, '/'); return p.startsWith('app/') && !p.includes('..') ? p : null; };
@@ -150,7 +151,7 @@ export async function coder({ gateway, model, mold, tools, repoDir, root, practi
   for (; steps < maxSteps; steps++) {
     // Keep the conversation affordable: old tool results are trimmed once newer ones exist.
     for (let i = 1; i < messages.length - 6; i++) if (messages[i].content.length > 1500) messages[i].content = messages[i].content.slice(0, 1500) + '\n[trimmed; read the file again if you need it]';
-    const r = await gateway.complete({ model, system: CONTRACT, messages, maxTokens: MAX_OUT });
+    const r = await gateway.complete({ model, system: CONTRACT, messages, maxTokens: MAX_OUT, timeoutMs: 360000 });
     meter?.add(r);
     const a = extractJson(r.text) || {};
     const cutOff = !a.action && r.tokens_out >= MAX_OUT * 0.95;
@@ -188,12 +189,14 @@ export async function coder({ gateway, model, mold, tools, repoDir, root, practi
           const lines = part.content.split('\n'), last = lines.at(-2) ?? '';
           result = `Your reply was cut off at the output limit. Kept its first ${lines.length - 1} complete lines (${part.action} ${p}); the file now ends with:\n${last}\nContinue ${p} from the next line with append_file, at most about 250 lines per turn.`;
           tested = null;
-        } else result = 'Your reply was cut off at the output limit, so NOTHING was written. Write at most about 250 lines per turn: split the code into smaller files, or use write_file for the first part and append_file for the rest.';
+        } else result = 'Your reply was cut off at the output limit, so NOTHING was written. Write at most about 600 lines per turn: split the code into smaller files, or use write_file for the first part and append_file for the rest.';
       }
       else result = 'Answer with ONE JSON object with an "action" as described.';
     } catch (e) { result = `error: ${e.message}`; }
     log({ ev: 'coder_step', step: steps, action: a.action || (cutOff ? 'cut_off' : undefined), path: a.path, ok: !/^(error|refused|FAILED|Not finished)/.test(result) });
-    messages.push({ role: 'user', content: String(result) });
+    const left = maxSteps - steps - 1;
+    const noServer = !(await fs.access(path.join(repoDir, 'app', 'server.js')).then(() => true, () => false));
+    messages.push({ role: 'user', content: `${result}\n\n[${left} turns left${noServer ? '; app/server.js does not exist yet: write it now' : ''}]` });
   }
   if (!tested) tested = await smokeTest({ repoDir, root, mold, practice });
   if (!tested.ok) throw new Error(`coder: app does not pass its own smoke test after ${steps} steps: ${tested.text.slice(0, 300)}`);

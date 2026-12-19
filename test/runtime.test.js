@@ -122,6 +122,8 @@ test('http shell: /health reports version and in-flight count, /deliver answers 
 test('gateway helpers: JSON from fenced or chatty answers, model fallback to the same family, prefix prices', async () => {
   assert.deepEqual(extractJson('Sure!\n```json\n{"a":[1,2]}\n```\nDone.'), { a: [1, 2] });
   assert.deepEqual(extractJson('Here you go: [{"q":"x"}] hope that helps'), [{ q: 'x' }]);
+  assert.deepEqual(extractJson('{"action":"write_file","content":"a\n\tb"}'), { action: 'write_file', content: 'a\n\tb' }, 'raw newlines and tabs inside strings');
+  assert.deepEqual(extractJson('```json\n{"action":"write_file","content":"x ```js y```"}\n```'), { action: 'write_file', content: 'x ```js y```' }, 'a fence inside the content');
   assert.equal(extractJson('no json here'), null);
   assert.equal(extractJson('{broken'), null);
   const g = new Gateway({ anthropicBase: 'http://127.0.0.1:9', openaiBase: 'http://127.0.0.1:9', apiKey: 'k', prices: { 'claude-haiku': { in: 1, out: 5 } } });
@@ -139,4 +141,16 @@ test('gateway helpers: JSON from fenced or chatty answers, model fallback to the
   assert.deepEqual(o.price('anthropic/claude-haiku-5.5'), { in: 1, out: 5 });
   assert.equal(new Gateway({}).available(), false);
   assert.equal(new Gateway({}).remaining(), Infinity);
+});
+
+test('world: a stale session ("MCP error 0", empty) reconnects and retries instead of failing the call', async () => {
+  const w = new WorldClient({ url: 'http://127.0.0.1:1/mcp', retryBudgetMs: 5000 });
+  w.toolList = [{ name: 'mark_build_complete', inputSchema: { type: 'object', properties: {} } }];
+  let calls = 0, connects = 0;
+  const client = { callTool: async () => { calls++; if (calls === 1) throw new Error('MCP error 0: '); return { content: [{ type: 'text', text: '{"ok":true}' }] }; }, close: async () => {} };
+  w.connect = async () => { connects++; return client; };
+  const r = await w.call('mark_build_complete', {});
+  assert.deepEqual(r, { ok: true });
+  assert.equal(calls, 2, 'retried once');
+  assert.equal(connects, 2, 'reconnected before the retry');
 });

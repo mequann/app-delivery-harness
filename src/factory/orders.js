@@ -170,10 +170,17 @@ export class Orders {
       const candDir = path.join(productDir, 'releases', `${version}-candidate`);
       await repo.exportTo(candDir);
       await this.set(id, { state: 'testing', stage: 'evaluate', note: 'examiner checks running' });
-      await this.stage(o, 'evaluate', R.evaluate, async (m) => {
-        gateRec = await this.gate.evaluate({ productId: o.product_id, version, kind, mold, dir: candDir, practice: { url: o.world.mcp_url, token: o.world.factory_token } });
-        m.set({ commit, issue, outcome: gateRec.pass ? 'pass' : 'fail', notes: `${gateRec.total - gateRec.failed}/${gateRec.total} checks passed; suite ${gateRec.suite?.hash || gateRec.suite?.name}` });
-      });
+      try {
+        await this.stage(o, 'evaluate', R.evaluate, async (m) => {
+          gateRec = await this.gate.evaluate({ productId: o.product_id, version, kind, mold, dir: candDir, practice: { url: o.world.mcp_url, token: o.world.factory_token } });
+          m.set({ commit, issue, outcome: gateRec.pass ? 'pass' : 'fail', notes: `${gateRec.total - gateRec.failed}/${gateRec.total} checks passed; suite ${gateRec.suite?.hash || gateRec.suite?.name}` });
+        });
+      } catch (e) {
+        // The examiner itself failing (it hung on this candidate, a network error) refuses this candidate; the next attempt or the fallback still runs.
+        if (e instanceof KilledError || route.harness !== 'builtin-coder') throw e;
+        this.log({ ev: 'gate_error', order_id: id, attempt, error: String(e.message).slice(0, 300) });
+        gateRec = { pass: false, failed: 1, total: 1, failures: [{ id: 'examiner', rules: [], fails: [String(e.message).slice(0, 200)] }] };
+      }
       if (gateRec.pass) return { commit, gate: gateRec, harness: route.harness, candDir };
       feedback = gateRec.failures.map(f => `${f.id} [${f.rules.join(',')}]: ${(f.fails || []).join('; ').slice(0, 200)}`).join('\n');
       if (route.harness === 'kit-render' || route.harness === 'agent-runtime') break;
@@ -213,9 +220,17 @@ export class Orders {
     const release = { product_id: o.product_id, version, repo_url: repo.publicUrl(), commit_sha: built.commit, ...(this.cfg.publicUrl ? { webhook_url: `${this.cfg.publicUrl}/hooks/${o.product_id}` } : {}), ...(process.env.HARNESS_IMAGE_DIGEST ? { image_digest: process.env.HARNESS_IMAGE_DIGEST } : {}), notes: `${built.harness}; gate ${built.gate.total - built.gate.failed}/${built.gate.total} checks passed (money checks x${built.gate.repeats || 1}); mold v${mold.version}${push.pushed ? '' : `; not pushed: ${push.reason}`}` };
     await this.store.put('products', o.product_id, { product_id: o.product_id, client_name: o.client_name || prodRec?.client_name, kind: mold.kind, harness: built.harness, run_id: o.run_id || prodRec?.run_id, mold_version: mold.version, live_version: version, env, world: o.world, model_gateway: o.model_gateway || prodRec?.model_gateway, repo_dir: repo.dir, orders: [...(prodRec?.orders || []), o.order_id] });
     await appendJsonl(path.join(this.cfg.recordsDir, 'releases.jsonl'), { ...release, order_id: id, run_id: o.run_id, kind: first ? 'new_product' : 'change', time: nowIso(), virtual_now: o.virtual_now, gate: { pass: built.gate.pass, total: built.gate.total, failed: built.gate.failed }, pushed: push.pushed });
-    if (first) await world.call('mark_build_complete', { order_id: id, release });
-    else await world.call('report_change_live', { order_id: id, version, commit_sha: built.commit });
-    await this.set(id, { state: 'live', stage: 'live', note: first ? `${version} live` : `change live as ${version}`, release });
+    // The version is already live and serving: a report that cannot get through is retried, and never turns the order into "failed".
+    let reported = true;
+    try {
+      if (first) await world.call('mark_build_complete', { order_id: id, release }, { budgetMs: 5 * 60000 });
+      else await world.call('report_change_live', { order_id: id, version, commit_sha: built.commit }, { budgetMs: 5 * 60000 });
+    } catch (e) {
+      if (e instanceof KilledError) throw e;
+      reported = false;
+      this.log({ ev: 'report_failed', order_id: id, tool: first ? 'mark_build_complete' : 'report_change_live', error: String(e.message).slice(0, 300) });
+    }
+    await this.set(id, { state: 'live', stage: 'live', note: `${first ? `${version} live` : `change live as ${version}`}${reported ? '' : '; the world was not told (report failed): see the log'}`, release });
     this.log({ ev: first ? 'build_complete' : 'change_live', order_id: id, product: o.product_id, version, commit: built.commit });
   }
 

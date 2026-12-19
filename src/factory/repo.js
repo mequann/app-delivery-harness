@@ -46,7 +46,8 @@ export class ProductRepo {
 
   async init() {
     await fs.mkdir(this.dir, { recursive: true });
-    try { await this.git('rev-parse', '--git-dir'); return; } catch {}
+    // Its own .git only: under the harness checkout, rev-parse would find the harness repo and commit there.
+    try { await fs.access(path.join(this.dir, '.git')); return; } catch {}
     await this.git('init', '-q', '-b', 'main');
     await this.git('config', 'user.name', this.author.name);
     await this.git('config', 'user.email', this.author.email);
