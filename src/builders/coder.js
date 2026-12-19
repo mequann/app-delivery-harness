@@ -51,10 +51,14 @@ Answer every turn with ONE JSON object, one of:
  {"action":"list_files"}
  {"action":"read_file","path":"..."}
  {"action":"write_file","path":"app/...","content":"..."}
+ {"action":"append_file","path":"app/...","content":"..."}   (adds to the end of a file)
  {"action":"delete_file","path":"app/..."}
  {"action":"run_tests"}   (syntax check, start the app against the practice services, send one sample delivery per kind, show answers and logs)
  {"action":"finish","notes":"what you built and what you assumed"}
-Only paths under app/ can be written. Run the tests before you finish.`;
+Only paths under app/ can be written. Your reply is cut off past about 8000 tokens, so keep each write under about 250 lines:
+split the app into several small files, or write a big file with write_file and then append_file, one part per turn.
+Run the tests before you finish.`;
+const MAX_OUT = 12000;
 
 const trim = (s, n) => { s = String(s ?? ''); return s.length > n ? s.slice(0, n) + `\n...[${s.length - n} more chars]` : s; };
 const inApp = (rel) => { const p = path.normalize(String(rel || '')).replace(/\\/g, '/'); return p.startsWith('app/') && !p.includes('..') ? p : null; };
@@ -127,10 +131,12 @@ export async function coder({ gateway, model, mold, tools, repoDir, root, practi
   for (; steps < maxSteps; steps++) {
     // Keep the conversation affordable: old tool results are trimmed once newer ones exist.
     for (let i = 1; i < messages.length - 6; i++) if (messages[i].content.length > 1500) messages[i].content = messages[i].content.slice(0, 1500) + '\n[trimmed; read the file again if you need it]';
-    const r = await gateway.complete({ model, system: CONTRACT, messages, maxTokens: 12000 });
+    const r = await gateway.complete({ model, system: CONTRACT, messages, maxTokens: MAX_OUT });
     meter?.add(r);
-    messages.push({ role: 'assistant', content: r.text || '{}' });
     const a = extractJson(r.text) || {};
+    const cutOff = !a.action && r.tokens_out >= MAX_OUT * 0.95;
+    // A cut-off reply is useless and long: do not pay to send it back every turn.
+    messages.push({ role: 'assistant', content: cutOff ? '[reply cut off at the output limit]' : (r.text || '{}') });
     let result;
     try {
       if (a.action === 'list_files') result = (await listFiles(repoDir)).join('\n');
@@ -141,6 +147,10 @@ export async function coder({ gateway, model, mold, tools, repoDir, root, practi
         const p = inApp(a.path);
         if (!p) result = 'refused: only paths under app/ can be written';
         else { await fs.mkdir(path.dirname(path.join(repoDir, p)), { recursive: true }); await fs.writeFile(path.join(repoDir, p), String(a.content ?? '')); result = `wrote ${p} (${String(a.content ?? '').length} chars)`; tested = null; }
+      } else if (a.action === 'append_file') {
+        const p = inApp(a.path);
+        if (!p) result = 'refused: only paths under app/ can be written';
+        else { await fs.mkdir(path.dirname(path.join(repoDir, p)), { recursive: true }); await fs.appendFile(path.join(repoDir, p), String(a.content ?? '')); result = `appended to ${p} (${String(a.content ?? '').length} chars)`; tested = null; }
       } else if (a.action === 'delete_file') {
         const p = inApp(a.path);
         result = p && p !== 'app/mold.json' ? (await fs.rm(path.join(repoDir, p), { force: true }), `deleted ${p}`) : 'refused';
@@ -151,9 +161,10 @@ export async function coder({ gateway, model, mold, tools, repoDir, root, practi
         if (!tested) { tested = await smokeTest({ repoDir, root, mold, practice }); }
         if (!tested.ok) { result = `Not finished: the tests fail.\n${tested.text}`; }
         else { notes = String(a.notes || ''); break; }
-      } else result = 'Answer with ONE JSON object with an "action" as described.';
+      } else if (cutOff) result = 'Your reply was cut off at the output limit, so NOTHING was written. Write at most about 250 lines per turn: split the code into smaller files, or use write_file for the first part and append_file for the rest.';
+      else result = 'Answer with ONE JSON object with an "action" as described.';
     } catch (e) { result = `error: ${e.message}`; }
-    log({ ev: 'coder_step', step: steps, action: a.action, path: a.path, ok: !/^(error|refused|FAILED|Not finished)/.test(result) });
+    log({ ev: 'coder_step', step: steps, action: a.action || (cutOff ? 'cut_off' : undefined), path: a.path, ok: !/^(error|refused|FAILED|Not finished)/.test(result) });
     messages.push({ role: 'user', content: String(result) });
   }
   if (!tested) tested = await smokeTest({ repoDir, root, mold, practice });

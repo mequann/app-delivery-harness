@@ -141,19 +141,22 @@ test('coding agent: works in the repo with file tools, runs the app, and finishe
     { action: 'finish', notes: 'too early' },
     { action: 'read_file', path: 'lib/app-kit.js' },
     { action: 'write_file', path: '../escape.js', content: 'x' },
-    { action: 'write_file', path: 'app/server.js', content: app },
+    { cutOff: '{"action":"write_file","path":"app/server.js","content":"import fs' },
+    { action: 'write_file', path: 'app/server.js', content: app.slice(0, 60) },
+    { action: 'append_file', path: 'app/server.js', content: app.slice(60) },
     { action: 'run_tests' },
     { action: 'finish', notes: 'built' },
   ];
   const results = [];
-  const gw = { available: () => true, complete: async ({ messages }) => { results.push(messages.at(-1).content); return { text: JSON.stringify(script.shift()), model: 'fake', tokens_in: 1, tokens_out: 1, cost_usd: 0 }; } };
+  const gw = { available: () => true, complete: async ({ messages, maxTokens }) => { results.push(messages.at(-1).content); const s = script.shift(); return s.cutOff ? { text: s.cutOff, model: 'fake', tokens_in: 1, tokens_out: maxTokens, cost_usd: 0 } : { text: JSON.stringify(s), model: 'fake', tokens_in: 1, tokens_out: 1, cost_usd: 0 }; } };
   const mold = { product_id: 'p', client: 'C', rules: [], parameters: {}, changes: [], delivery_kinds: [{ kind: 'schedule.nightly', payload_example: {} }] };
   const out = await coder({ gateway: gw, model: 'm', mold, tools: [], repoDir, root: ROOT, practice: null });
   assert.equal(out.notes, 'built');
   assert.match(results[1], /Not finished|exited|SYNTAX|health/, 'finishing before the app works is refused');
   assert.match(results[2], /createApp/, 'it can read the runtime kit');
   assert.match(results[3], /refused/, 'writes outside app/ are refused');
-  assert.match(results[5], /PASSED[\s\S]*schedule\.nightly -> HTTP 200/, 'the smoke test sends each delivery kind');
+  assert.match(results[4], /cut off[\s\S]*append_file/, 'a reply cut off at the output limit is explained, not just refused');
+  assert.match(results[7], /PASSED[\s\S]*schedule\.nightly -> HTTP 200/, 'the smoke test sends each delivery kind');
   assert.ok(!fs.existsSync(path.join(repoDir, '..', 'escape.js')));
 });
 
