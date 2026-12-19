@@ -65,7 +65,7 @@ export class Gateway {
   }
 
   /** One completion. Returns {text, model, provider, tokens_in, tokens_out, cost_usd, ms}. */
-  async complete({ model = 'claude-haiku-5-5', system = '', prompt, messages, maxTokens = 2000, temperature = 0 }) {
+  async complete({ model = 'claude-haiku-5-5', system = '', prompt, messages, maxTokens = 2000 }) {
     if (this.killed()) throw new KilledError('kill switch is on for this run');
     if (!this.available()) throw new Error('no model gateway configured');
     const { provider, model: m } = await this.resolveModel(model);
@@ -77,7 +77,7 @@ export class Gateway {
     const t0 = Date.now();
     let text, tin = 0, tout = 0, reported;
     if (provider === 'anthropic') {
-      const r = await fetch(join(withV1(this.anthropicBase), '/messages'), { method: 'POST', headers: this.headers('anthropic'), body: JSON.stringify({ model: m, max_tokens: maxTokens, temperature, system: system || undefined, messages: msgs }), signal: AbortSignal.timeout(180000) });
+      const r = await fetch(join(withV1(this.anthropicBase), '/messages'), { method: 'POST', headers: this.headers('anthropic'), body: JSON.stringify({ model: m, max_tokens: maxTokens, system: system || undefined, messages: msgs }), signal: AbortSignal.timeout(180000) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(`model gateway ${r.status}: ${JSON.stringify(j).slice(0, 300)}`);
       text = (j.content || []).filter(c => c.type === 'text').map(c => c.text).join('');
